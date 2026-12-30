@@ -31,10 +31,12 @@ partial class Luna{
    dirty=true;Sample();Frames.Clear();foreach(var h in order){if(h==IntPtr.Zero)break;RectI r;if(!IsIconic(h)&&(GetExtendedFrame(h,9,out r,16)==0||GetWindowRect(h,out r)))Frames.Add(r);}
    var shots=Screen.AllScreens.Select(s=>new{s.Bounds,Picture=Grab(s.Bounds)}).ToList();Open=shots.Select(s=>new Overlay(s.Bounds,s.Picture)).ToList();
    foreach(var o in Open)o.Show();var at=System.Windows.Forms.Cursor.Position;var under=Open.FirstOrDefault(o=>o.Area.Contains(at))??Open[0];under.Activate();under.Look();}
-  public static void Cancel(){var all=Open;Open=null;chosen=null;if(all!=null)foreach(var o in all)o.Close();}
+  public static void Cancel(){var all=Open;Open=null;chosen=null;if(all==null)return;foreach(var o in all){o.Close();o.Empty();}Tidy();}
+  // Pictures live outside the memory that .NET counts, so it would keep them for long. They are given back at the next quiet moment.
+  public static void Tidy(){Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate{ThreadPool.QueueUserWorkItem(delegate{GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();});}));}
   public static void SetMode(int m){Mode=m;if(Open!=null)foreach(var o in Open)o.Look();}
   public static void Take(Overlay from,Int32Rect r){
-   var p=from.Picture;r=Limit(r,p);if(r.Width<1||r.Height<1)return;var cut=new CroppedBitmap(p,r);cut.Freeze();Cancel();Deliver(cut);}
+   var p=from.Picture;r=Limit(r,p);if(r.Width<1||r.Height<1)return;var cut=new WriteableBitmap(new CroppedBitmap(p,r));cut.Freeze();Cancel();Deliver(cut);}
   public static Int32Rect Limit(Int32Rect r,BitmapSource p){
    int x=Math.Max(0,r.X),y=Math.Max(0,r.Y),right=Math.Min(p.PixelWidth,r.X+r.Width),bottom=Math.Min(p.PixelHeight,r.Y+r.Height);return new Int32Rect(x,y,Math.Max(0,right-x),Math.Max(0,bottom-y));}
   public static Color At(BitmapSource p,int x,int y){
@@ -58,14 +60,14 @@ partial class Luna{
 
  // One still picture for each monitor.
  sealed class Overlay:Window{
-  public readonly System.Drawing.Rectangle Area;public readonly BitmapSource Picture;readonly double k;readonly Canvas root=new Canvas();
+  public readonly System.Drawing.Rectangle Area;public BitmapSource Picture;readonly Image image;readonly double k;readonly Canvas root=new Canvas();
   readonly System.Windows.Shapes.Path dim=new System.Windows.Shapes.Path{Fill=Paint("#8C0B0C12"),IsHitTestVisible=false};readonly System.Windows.Shapes.Rectangle line;readonly Border size,glass,bar;readonly TextBlock sizeText,code;readonly System.Windows.Shapes.Ellipse drop;readonly Border zoom;readonly ImageBrush look;
   Point from;bool drawing;public Rect Chosen=Rect.Empty;
   public Overlay(System.Drawing.Rectangle area,BitmapSource picture){
    Area=area;Picture=picture;k=bars.Count>0?bars[0].scale:1;
    Title="Luna Dock · Снимок";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;Background=Brushes.Black;
    Left=area.X/k;Top=area.Y/k;Width=area.Width/k;Height=area.Height/k;root.Width=Width;root.Height=Height;Content=root;
-   var image=new Image{Source=picture,Width=Width,Height=Height,Stretch=Stretch.Fill};RenderOptions.SetBitmapScalingMode(image,k==1?BitmapScalingMode.NearestNeighbor:BitmapScalingMode.HighQuality);root.Children.Add(image);root.Children.Add(dim);
+   image=new Image{Source=picture,Width=Width,Height=Height,Stretch=Stretch.Fill};RenderOptions.SetBitmapScalingMode(image,k==1?BitmapScalingMode.NearestNeighbor:BitmapScalingMode.HighQuality);root.Children.Add(image);root.Children.Add(dim);
    line=new System.Windows.Shapes.Rectangle{Stroke=Paint(Accent),StrokeThickness=2,IsHitTestVisible=false,Visibility=Visibility.Hidden};root.Children.Add(line);
    sizeText=Label("",12,"#FFFFFF",true);size=Box(7,Paint("#E616171E"));size.Padding=new Thickness(8,3,8,4);size.Child=sizeText;size.IsHitTestVisible=false;size.Visibility=Visibility.Hidden;root.Children.Add(size);
    look=new ImageBrush(picture){ViewboxUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};zoom=Box(12,look);zoom.Width=zoom.Height=121;RenderOptions.SetBitmapScalingMode(zoom,BitmapScalingMode.NearestNeighbor);
@@ -80,6 +82,7 @@ partial class Luna{
    Deactivated+=delegate{if(Snip.Open!=null&&!testing)Dispatcher.BeginInvoke(new Action(delegate{if(Snip.Open!=null&&!Snip.Open.Any(x=>x.IsActive))Snip.Cancel();}));};
    Hint(Rect.Empty);
   }
+  public void Empty(){image.Source=null;look.ImageSource=null;zoom.Background=null;root.Children.Clear();Content=null;Picture=null;}
   Border Tools(){
    var row=new StackPanel{Orientation=Orientation.Horizontal};var b=Box(17,Paint("#F01B1C24"));b.BorderBrush=Paint("#40FFFFFF");b.BorderThickness=new Thickness(1);b.Padding=new Thickness(6);b.Child=row;b.Cursor=Cursors.Arrow;
    string[] names={"Область","Окно","Экран","Цвет"},glyphs={"\uE7A8","\uE737","\uE7F4","\uEF3C"};
@@ -114,7 +117,7 @@ partial class Luna{
 
  // What can be done with the picture that was just taken. It leaves by itself.
  sealed class SnipCard:Window{
-  readonly BitmapSource picture;readonly TextBlock state;readonly Border sheet;readonly StackPanel keys=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,9,0,0)};readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};bool going;
+  BitmapSource picture;readonly TextBlock state;readonly Border sheet;readonly StackPanel keys=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,9,0,0)};readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};bool going;
   public string State{get{return state.Text;}}
   public SnipCard(Luna host,BitmapSource p,bool copied){
    picture=p;Title="Luna Dock · Снимок готов";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;SizeToContent=SizeToContent.WidthAndHeight;if(testing)Opacity=0;
@@ -125,7 +128,7 @@ partial class Luna{
    Key("Сохранить",()=>{try{string file=Snip.SaveTo(picture,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"Screenshots"));state.Text="Сохранено";timer.Stop();timer.Start();keys.Children.Clear();Key("Показать в папке",()=>{Run("explorer.exe","/select,\""+file+"\"");Leave();});}catch(Exception ex){state.Text="Не удалось сохранить";Log.Write("picture not saved: "+ex.GetType().Name);}});
    SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
    Loaded+=delegate{var a=host.screen.WorkingArea;Left=a.Right/host.scale-ActualWidth-16;double top=host.status!=null&&host.status.IsVisible&&host.screen.Bounds.Bottom/host.scale-host.status.Top<200?host.status.Top:a.Bottom/host.scale;Top=Math.Min(top,a.Bottom/host.scale)-ActualHeight-8;};
-   MouseLeave+=delegate{timer.Stop();timer.Start();};MouseEnter+=delegate{timer.Stop();};MouseRightButtonUp+=delegate{Leave();};timer.Tick+=delegate{if(!IsMouseOver)Leave();};Closed+=delegate{timer.Stop();};
+   MouseLeave+=delegate{timer.Stop();timer.Start();};MouseEnter+=delegate{timer.Stop();};MouseRightButtonUp+=delegate{Leave();};timer.Tick+=delegate{if(!IsMouseOver)Leave();};Closed+=delegate{timer.Stop();view.Background=null;Content=null;picture=null;Snip.Tidy();};
   }
   void Key(string text,Action a){
    var t=Label(text,12.5,opt.Theme==1?"#20263B":"#FFFFFF",true);var b=Box(10,Paint(opt.Theme==1?"#14000000":"#22FFFFFF"));b.Padding=new Thickness(11,6,11,7);b.Margin=new Thickness(0,0,7,0);b.Child=t;b.Cursor=Cursors.Hand;string quiet=opt.Theme==1?"#14000000":"#22FFFFFF",loud=opt.Theme==1?"#26000000":"#3CFFFFFF";

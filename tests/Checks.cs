@@ -441,6 +441,10 @@ partial class Luna{
   string home=Paths.Data+"pictures",one=Snip.SaveTo(shot,home),two=Snip.SaveTo(shot,home);Checks.Is(one!=two&&File.Exists(one)&&File.Exists(two),"a saved picture never replaces another");
   var card=new SnipCard(bar,page,true);card.Show();card.Appear();Wait(320);Save((FrameworkElement)card.Content,"card.png");Checks.Is(card.Left+card.ActualWidth<=area.Right/bar.scale&&card.Top+card.ActualHeight<=bar.status.Top+1,"the card stands above the clock");card.Got("два слова");Checks.Is(card.State.EndsWith("слов: 2"),card.State);card.Got("");Checks.Is(card.State=="Текста не видно",card.State);card.Leave();Wait(260);Checks.Is(!card.IsVisible,"and leaves");
 
+  // Memory: pictures of whole screens again and again
+  {Func<long> mb=()=>{var me=Process.GetCurrentProcess();me.Refresh();return me.PrivateMemorySize64/1048576;};Action round=()=>{var r2=Forms.Screen.PrimaryScreen.Bounds;var v=new Overlay(r2,Snip.Grab(r2));Snip.Open=new List<Overlay>{v};v.Show();Wait(60);Snip.Cancel();Wait(40);};
+   for(int i=0;i<3;i++)round();Wait(700);long first=mb();for(int i=0;i<12;i++)round();Wait(700);long last2=mb();Checks.Is(last2-first<40,"twelve more pictures of a screen leave "+(last2-first)+" MB behind ("+first+" to "+last2+")");}
+
   // All windows
   int cols;double w1=Switcher.Fit(1,2200,1100,out cols);Checks.Is(cols==1&&w1==330,"one window, one card");double w9=Switcher.Fit(9,2200,1100,out cols);Checks.Is(cols*w9<=2200&&((9+cols-1)/cols)*(w9/1.6+34)<=1101,"nine cards fit: "+cols+" in a row, "+w9.ToString("0")+" px");Switcher.Fit(40,2200,1100,out cols);Checks.Is(cols>=6,"forty as well");
   AllWindows(false);if(switcher==null)Console.WriteLine("info  no open windows");else{var sw=switcher;Wait(260);int n=sw.Count;Checks.Is(n>0&&sw.Pictures>0,n+" windows, "+sw.Pictures+" live pictures");Shot((FrameworkElement)sw.Content,"all.png");int from=sw.Selected;sw.Step(-1);Checks.Is(sw.Selected==(from-1+n)%n,"the choice goes round");Wait(220);
