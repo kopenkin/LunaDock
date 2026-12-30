@@ -78,7 +78,7 @@ partial class Luna{
   // The song opens into a player in the same place.
   public bool Expand(){
    if(big!=null||owner.status==null||!Media.Now.Active)return false;
-   big=owner.status.PlayerSheet(out sync);big.Background=null;big.BorderThickness=new Thickness(0);big.Opacity=0;big.VerticalAlignment=VerticalAlignment.Top;big.HorizontalAlignment=HorizontalAlignment.Center;big.Measure(new Size(326,500));double w=pill.ActualWidth,h=big.DesiredSize.Height;
+   big=owner.status.PlayerSheet(out sync,326);big.Background=null;big.BorderThickness=new Thickness(0);big.Opacity=0;big.VerticalAlignment=VerticalAlignment.Top;big.HorizontalAlignment=HorizontalAlignment.Center;big.Measure(new Size(326,500));double w=pill.ActualWidth,h=big.DesiredSize.Height;
    timer.Stop();inside.Children.Add(big);inside.ClipToBounds=true;pill.Cursor=null;near=DateTime.UtcNow;Pressed();care.Start();Media.Follow(true);var mine=big;
    Run(330,p=>{if(big!=mine)return;double q=Soft(p);pill.Width=w+(326-w)*q;pill.Height=46+(h-46)*q;pill.CornerRadius=new CornerRadius(23-4*q);row.Opacity=Math.Max(0,1-p*3);mine.Opacity=Math.Max(0,(p-.3)/.7);});
    row.IsHitTestVisible=false;return true;}

@@ -25,15 +25,17 @@ partial class Luna{
    if(noticesOpen){Conceal(notices);return;}
    ClosePanels();
    noticePage=0;Notices.Ask();
-   notices=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=NoticeSheet(),HorizontalOffset=Width-8-NoticeWidth};
+   notices=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=NoticeSheet(),HorizontalOffset=PanelOffset};
    notices.Closed+=delegate{noticesOpen=false;Notices.Clips=new List<Notices.Clip>();Notices.Seen();};
    noticesOpen=true;Reveal(notices);Notices.Seen();CloseOutside();
   }
-  // As wide as the block below it, also while the block opens for the player.
-  Border noticeSheet;public double NoticeWidth{get{return Math.Max(326,Used);}}
-  void FitNotices(){if(!noticesOpen||noticeSheet==null||noticeSheet.Width==NoticeWidth)return;noticeSheet.Width=NoticeWidth;notices.HorizontalOffset=Width-8-NoticeWidth;}
+  // Panels are as wide as the block below them, also while the block opens for the player.
+  Border noticeSheet,soundSheet,playerSheet;public double PanelWidth{get{return Math.Max(326,Used);}}double PanelOffset{get{return Width-8-PanelWidth;}}
+  void FitPanels(){
+   Action<bool,Popup,Border> fit=(on,p,sheet)=>{if(!on||p==null||sheet==null||sheet.Width==PanelWidth)return;sheet.Width=PanelWidth;p.HorizontalOffset=PanelOffset;};
+   fit(noticesOpen,notices,noticeSheet);fit(soundOpen,sound,soundSheet);fit(playerOpen,player,playerSheet);}
   public Border NoticeSheet(int page=0){
-   noticePage=page;var box=noticeSheet=Sheet(19);box.Width=NoticeWidth;box.Padding=new Thickness(12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));noticeStack=new StackPanel();box.Child=noticeStack;DrawNotices();return box;}
+   noticePage=page;var box=noticeSheet=Sheet(19);box.Width=PanelWidth;box.Padding=new Thickness(12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));noticeStack=new StackPanel();box.Child=noticeStack;DrawNotices();return box;}
   static string Age(DateTime t){
    var a=DateTime.UtcNow-t;return a.TotalMinutes<1?"сейчас":a.TotalMinutes<60?(int)a.TotalMinutes+" мин":a.TotalHours<24?(int)a.TotalHours+" ч":t.ToLocalTime().ToString("d MMM",ru).TrimEnd('.');}
   Border TextButton(string text,bool chosen,Action a){

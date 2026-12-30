@@ -48,7 +48,7 @@ partial class Luna {
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
   bool away=true;int turns;public double Shift=80;public bool Away{get{return away;}}
   FrameworkElement snow;Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
-  Border plate;double PanelOffset{get{return Width-334;}}
+  Border plate;
   TextBlock time,date,lang,net;
   Popup calendar;
   protected string ink,secondary;
@@ -146,7 +146,7 @@ partial class Luna {
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
     stack.Children.Add(cells);
    };draw();redrawCalendar=draw;Weather.Ask();
-   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=PanelOffset+1};
+   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=Width-333};
    calendar.Closed+=delegate{calendarOpen=false;};calendarOpen=true;Reveal(calendar);CloseOutside();
   }
   // By ISO 8601: the week belongs to the year of its Thursday.

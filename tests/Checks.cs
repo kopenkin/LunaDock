@@ -189,7 +189,7 @@ class Checks{
 }
 partial class Luna{
  static void Save(FrameworkElement e,string name){
-  e.Measure(new Size(400,900));e.Arrange(new Rect(e.DesiredSize));e.UpdateLayout();
+  e.Measure(new Size(760,900));e.Arrange(new Rect(e.DesiredSize));e.UpdateLayout();
   var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)e.ActualWidth,(int)e.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(e);
   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+name))png.Save(f);}
  public static void SoundChecks(){
@@ -254,7 +254,11 @@ partial class Luna{
    Media.Next();Checks.Is(Soon(()=>next==1),"next track reaches the program");
    if(Media.Now.CanSeek){Media.Follow(true);Media.Seek(40);Checks.Is(Soon(()=>Math.Abs(Media.Now.Second-40)<4),"seeking works: "+Media.Now.Second.ToString("0")+" s");Console.WriteLine("info  player itself is at "+player.PlaybackSession.Position.TotalSeconds.ToString("0")+" s");Media.Follow(false);}
    else Console.WriteLine("info  this player does not allow seeking");
-   Save(bar.status.PlayerSheet(),"player.png");
+   {var sheet=bar.status.PlayerSheet();Checks.Is(sheet.Width==bar.status.Used,"the player is as wide as the block: "+sheet.Width+" px");Save(sheet,"player.png");
+    Func<FrameworkElement,List<FrameworkElement>> all=null;all=e=>{var l=new List<FrameworkElement>{e};int n=System.Windows.Media.VisualTreeHelper.GetChildrenCount(e);for(int i=0;i<n;i++){var c=System.Windows.Media.VisualTreeHelper.GetChild(e,i) as FrameworkElement;if(c!=null)l.AddRange(all(c));}return l;};
+    var line=all(sheet).OfType<System.Windows.Controls.Slider>().Single();Checks.Is(line.IsHitTestVisible&&Math.Abs(line.Maximum-90)<2&&line.ActualWidth>380,"the line shows the whole length: "+line.Maximum.ToString("0")+" s on "+line.ActualWidth.ToString("0")+" px");
+    var live=Media.Now;Media.Now=new Media.State{Active=true,Playing=true,Title="Эфир",Artist="Канал",App="Браузер",CanSeek=true};var quiet=bar.status.PlayerSheet();Save(quiet,"live.png");var still2=all(quiet).OfType<System.Windows.Controls.Slider>().Single();Checks.Is(still2.IsVisible||still2.Visibility==Visibility.Visible,"without a length the line stays");Checks.Is(!still2.IsHitTestVisible&&still2.Value==0,"but cannot be dragged");Media.Now=live;
+    Media.Seek(40);Media.Drain();Checks.Is(Soon(()=>Math.Abs(player.PlaybackSession.Position.TotalSeconds-40)<3),"the player follows the line");}
    var face=(FrameworkElement)bar.status.Content;var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)face.ActualWidth,(int)face.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(face);
    var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+"block.png"))png.Save(f);
    Wait(300);changes=0;Wait(1500);Checks.Is(changes<=2,"nothing is redrawn while the panel is closed ("+changes+" events in 1.5 s)");
@@ -455,7 +459,7 @@ partial class Luna{
   {var kept=Notices.Now;string pinned=pins.First(p=>p[1].StartsWith("shell:AppsFolder")&&p[3]=="ChatGPT")[1].Substring(17);Notices.Now=new List<Notices.Item>{new Notices.Item{Id=1,App="ChatGPT",AppId=pinned,Title="Готово",Body="Длинный текст уведомления, который теперь занимает всю ширину правого блока дока.",Time=DateTime.UtcNow}};
    bar.Place();Wait(350);Checks.Is(bar.status.NoticeSheet().Width==bar.status.Used,"notifications are as wide as the block: "+bar.status.Used+" px");Save(bar.status.NoticeSheet(),"wide.png");
    bar.status.Bell();Wait(330);var sheet=bar.status.NoticeBody;double left0=sheet.PointToScreen(new Point(0,0)).X/bar.scale;Checks.Is(Math.Abs(left0-bar.status.PlateLeft)<1&&Math.Abs(sheet.ActualWidth-bar.status.PlateWidth)<1,"and stand exactly above it");
-   Media.Now=new Media.State{Active=true,Playing=true,Title="x",Artist="",App=""};bar.status.MediaChanged();Wait(450);left0=sheet.PointToScreen(new Point(0,0)).X/bar.scale;Checks.Is(Math.Abs(left0-bar.status.PlateLeft)<1&&Math.Abs(sheet.ActualWidth-bar.status.PlateWidth)<1,"also when the block opens for the player");bar.status.Bell();Wait(260);Media.Now=new Media.State();bar.status.MediaChanged();Notices.Now=kept;Wait(350);}
+   Media.Now=new Media.State{Active=true,Playing=true,Title="x",Artist="",App=""};bar.status.MediaChanged();Wait(450);left0=sheet.PointToScreen(new Point(0,0)).X/bar.scale;Checks.Is(Math.Abs(left0-bar.status.PlateLeft)<1&&Math.Abs(sheet.ActualWidth-bar.status.PlateWidth)<1,"also when the block opens for the player");bar.status.Bell();Wait(260);bar.status.Click();Wait(330);var loud=Inner(bar.status.Panel);Checks.Is(Math.Abs(loud.PointToScreen(new Point(0,0)).X/bar.scale-bar.status.PlateLeft)<1&&Math.Abs(loud.ActualWidth-bar.status.PlateWidth)<1,"the sound stands exactly above the block too");bar.status.Click();Wait(260);Media.Now=new Media.State();bar.status.MediaChanged();Notices.Now=kept;Wait(350);}
 
   // All windows
   int cols;double w1=Switcher.Fit(1,2200,1100,out cols);Checks.Is(cols==1&&w1==330,"one window, one card");double w9=Switcher.Fit(9,2200,1100,out cols);Checks.Is(cols*w9<=2200&&((9+cols-1)/cols)*(w9/1.6+34)<=1101,"nine cards fit: "+cols+" in a row, "+w9.ToString("0")+" px");Switcher.Fit(40,2200,1100,out cols);Checks.Is(cols>=6,"forty as well");
@@ -506,7 +510,7 @@ partial class Luna{
   // Panels
   bar.status.Click();var panel=bar.status.Panel;var body=Inner(panel);double before=((FrameworkElement)panel.Child).PointToScreen(new Point(0,0)).X;Wait(45);double early=body.Opacity,small=((System.Windows.Media.ScaleTransform)body.RenderTransform).ScaleX;Wait(320);
   Checks.Is(early<1&&small<1&&small>=.9&&body.Opacity==1&&((System.Windows.Media.ScaleTransform)body.RenderTransform).ScaleX==1,"a panel grows and appears ("+early.ToString("0.00")+", "+small.ToString("0.00")+")");
-  Sound.Now=new Sound.State{Available=true,Volume=.5f};bar.status.SoundChanged();Wait(120);Checks.Is(Math.Abs(((FrameworkElement)panel.Child).PointToScreen(new Point(0,0)).X-before)<1&&Math.Abs(before+(326+16)*bar.scale-bar.screen.Bounds.Right)<1.5,"its place does not depend on the movement or on new contents");
+  Sound.Now=new Sound.State{Available=true,Volume=.5f};bar.status.SoundChanged();Wait(120);Checks.Is(Math.Abs(((FrameworkElement)panel.Child).PointToScreen(new Point(0,0)).X-before)<1&&Math.Abs(before+(bar.status.Used+16)*bar.scale-bar.screen.Bounds.Right)<1.5,"its place does not depend on the movement or on new contents");
   bar.status.Click();Checks.Is(panel.IsOpen,"it does not vanish at once");Wait(60);double fading=body.Opacity;Checks.Is(fading<1&&fading>0,"it fades");Wait(220);Checks.Is(!panel.IsOpen&&leaving.Count==0,"and is closed");
   bar.status.Click();Wait(300);foreach(var b in bars)b.status.Dismiss();Wait(260);Checks.Is(!bar.status.Panel.IsOpen,"another program in front closes it");
 
@@ -592,7 +596,7 @@ partial class Luna{
   Notices.Now=new List<Notices.Item>{new Notices.Item{Id=1,App="Почта",AppId="",Title="Встреча перенесена",Body="Новое время: завтра в 11:00, ссылка прежняя.",Time=utc.AddMinutes(-4)},new Notices.Item{Id=2,App="Почта",AppId="",Title="Заказ доставлен",Body="",Time=utc.AddHours(-3)},new Notices.Item{Id=3,App="Музыка",AppId="",Title="Вышел новый альбом",Body="Послушайте прямо сейчас",Time=utc.AddDays(-2)}};
   Save(bar.status.NoticeSheet(),"notices.png");
   Notices.Clips=new List<Notices.Clip>{new Notices.Clip{Text="Скопированный текст, который можно вставить одним щелчком",Time=utc},new Notices.Clip{Text="https://example.com",Time=utc.AddMinutes(-20)}};Save(bar.status.NoticeSheet(1),"clips.png");Notices.Now=kept;Notices.Clips=new List<Notices.Clip>();
-  Sound.Update(true);Sound.Drain();Wait(80);Save(bar.status.SoundSheet(),"control.png");
+  Sound.Update(true);Sound.Drain();Wait(80);{var sheet=bar.status.SoundSheet();Checks.Is(sheet.Width==bar.status.Used,"the sound panel is as wide as the block");Save(sheet,"control.png");}
   binFull=true;Save(Tile(BinTile,100),"bin-full.png");binFull=false;Save(Tile(BinTile,100),"bin-empty.png");
   foreach(var pair in new[]{new KeyValuePair<string,string[]>("menu-start.png",StartTile),new KeyValuePair<string,string[]>("menu-app.png",pins.First(p=>CanElevate(p)))}){bar.Menu(pair.Value);Wait(200);Shot(bar.popup,pair.Key);bar.popup.IsOpen=false;Wait(60);}
 

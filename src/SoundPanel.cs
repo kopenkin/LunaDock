@@ -101,7 +101,7 @@ partial class Luna{
    soundOpen=true;Reveal(sound);appTimer.Start();CloseOutside();
   }
   public Border SoundSheet(){
-   var box=Sheet(19);box.Width=326;box.Padding=new Thickness(14,12,14,14);
+   var box=soundSheet=Sheet(19);box.Width=PanelWidth;box.Padding=new Thickness(14,12,14,14);
    box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));soundStack=new StackPanel();box.Child=soundStack;soundShape="";DrawSound();return box;
   }
   void Heading(string text){
@@ -123,7 +123,7 @@ partial class Luna{
      var d=item;var line=new DockPanel();
      var mark=Glyph(d.Current?"\uE73E":"");mark.FontSize=14;mark.Width=22;mark.Foreground=Paint(Accent);DockPanel.SetDock(mark,Dock.Left);line.Children.Add(mark);
      var name=Label(d.Name,13,ink,d.Current);name.TextTrimming=TextTrimming.CharacterEllipsis;line.Children.Add(name);
-     var b=ControlBox(line,296,d.Name,()=>{if(!d.Current)Sound.Use(d.Id);});b.Height=32;b.Padding=new Thickness(8,0,8,0);line.HorizontalAlignment=HorizontalAlignment.Stretch;
+     var b=ControlBox(line,Double.NaN,d.Name,()=>{if(!d.Current)Sound.Use(d.Id);});b.Height=32;b.Padding=new Thickness(8,0,8,0);line.HorizontalAlignment=HorizontalAlignment.Stretch;
      AutomationProperties.SetName(b,d.Name+(d.Current?", выбрано":""));soundStack.Children.Add(b);
     }
    }
