@@ -13,6 +13,24 @@ partial class Luna{
  [StructLayout(LayoutKind.Sequential)]struct PointI{public int x,y;}
  [DllImport("user32.dll")]static extern bool GetGUIThreadInfo(uint thread,ref ThreadInfo info);
  [DllImport("user32.dll")]static extern bool ClientToScreen(IntPtr h,ref PointI p);
+ [DllImport("user32.dll")]static extern int GetKeyboardLayoutList(int n,[Out]IntPtr[] list);
+ static IntPtr[] Layouts(){int n=GetKeyboardLayoutList(0,null);var l=new IntPtr[n];GetKeyboardLayoutList(n,l);return l;}
+ static IntPtr LayoutOf(IntPtr h){uint pid;return GetKeyboardLayout(GetWindowThreadProcessId(h,out pid));}
+ static IntPtr After(IntPtr now,IntPtr[] all){return all.Length==0?now:all[(Array.IndexOf(all,now)+1)%all.Length];}
+ // The dock never takes the focus, so the language changes in the window where the user is typing.
+ static void NextLanguage(){var h=GetForegroundWindow();SetLanguage(h,After(LayoutOf(h),Layouts()),true);}
+ static void SetLanguage(IntPtr h,IntPtr layout,bool next){
+  uint pid,thread=GetWindowThreadProcessId(h,out pid);var info=new ThreadInfo{size=Marshal.SizeOf(typeof(ThreadInfo))};
+  PostMessage(GetGUIThreadInfo(thread,ref info)&&info.focus!=IntPtr.Zero?info.focus:h,0x50,IntPtr.Zero,layout);
+  var t=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(160)};
+  t.Tick+=delegate{t.Stop();
+   // Some programs do not listen to the request. Windows' own shortcut works for them.
+   if(next&&!testing&&GetForegroundWindow()==h&&LayoutOf(h)!=layout)Combo(0x5B,0x20);WatchLanguage();foreach(var b in bars)if(b.status!=null)b.status.Tick();};t.Start();}
+ static string LanguageName(IntPtr layout){try{var c=CultureInfo.GetCultureInfo((int)(layout.ToInt64()&65535));return c.TextInfo.ToTitleCase(c.Parent.NativeName);}catch{return "Раскладка";}}
+ void LanguageMenu(){
+  menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};
+  var h=GetForegroundWindow();var now=LayoutOf(h);foreach(var x in Layouts()){var l=x;Add(LanguageName(l),()=>SetLanguage(h,l,false),l==now?"\uE73E":"");}
+  popup.Items.Add(new Separator());Add("Параметры клавиатуры…",()=>Run("ms-settings:typing"),"\uE765");popup.IsOpen=true;}
  static IntPtr typedIn;static int typedWith;static LanguageSign sign;
  // A switch is the same window with another layout. Going to a window that has its own layout is not.
  static void WatchLanguage(){

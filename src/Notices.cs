@@ -39,7 +39,7 @@ partial class Luna{
     bool changed=stamp!=null&&!now.SequenceEqual(stamp);stamp=now;return changed;
    }catch{return false;}}
   public static void Ask(){if(Interlocked.Exchange(ref asked,1)==0)work.Add(delegate{Thread.Sleep(120);Interlocked.Exchange(ref asked,0);Refresh();});}
-  static void Tell(){ui.BeginInvoke(new Action(delegate{var c=Changed;if(c!=null)c();}));}
+  static void Tell(){if(ui!=null)ui.BeginInvoke(new Action(delegate{var c=Changed;if(c!=null)c();}));}
   static void Refresh(){
    if(listener==null){
     var l=UserNotificationListener.Current;var access=l.GetAccessStatus();

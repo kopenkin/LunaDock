@@ -16,18 +16,24 @@ partial class Luna{
   UIElement BellButton(){
    var g=new Grid();g.Children.Add(Glyph("\uEA8F"));bellMark=Box(4,Paint(AttentionColor));bellMark.Width=bellMark.Height=8;bellMark.HorizontalAlignment=HorizontalAlignment.Right;bellMark.VerticalAlignment=VerticalAlignment.Top;bellMark.IsHitTestVisible=false;g.Children.Add(bellMark);
    NoticesChanged();var b=ControlBox(g,40,"Уведомления и буфер обмена",NoticeView);AutomationProperties.SetName(b,"Уведомления");return b;}
+#if TEST
+  public void Bell(){NoticeView();}public Border NoticeBody{get{return noticeSheet;}}
+#endif
   public void NoticesChanged(){
    if(bellMark!=null)bellMark.Visibility=Notices.Fresh&&!noticesOpen?Visibility.Visible:Visibility.Collapsed;if(noticesOpen)DrawNotices();}
   void NoticeView(){
    if(noticesOpen){Conceal(notices);return;}
    ClosePanels();
    noticePage=0;Notices.Ask();
-   notices=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=NoticeSheet(),HorizontalOffset=PanelOffset};
+   notices=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=NoticeSheet(),HorizontalOffset=Width-8-NoticeWidth};
    notices.Closed+=delegate{noticesOpen=false;Notices.Clips=new List<Notices.Clip>();Notices.Seen();};
    noticesOpen=true;Reveal(notices);Notices.Seen();CloseOutside();
   }
+  // As wide as the block below it, also while the block opens for the player.
+  Border noticeSheet;public double NoticeWidth{get{return Math.Max(326,Used);}}
+  void FitNotices(){if(!noticesOpen||noticeSheet==null||noticeSheet.Width==NoticeWidth)return;noticeSheet.Width=NoticeWidth;notices.HorizontalOffset=Width-8-NoticeWidth;}
   public Border NoticeSheet(int page=0){
-   noticePage=page;var box=Sheet(19);box.Width=326;box.Padding=new Thickness(12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));noticeStack=new StackPanel();box.Child=noticeStack;DrawNotices();return box;}
+   noticePage=page;var box=noticeSheet=Sheet(19);box.Width=NoticeWidth;box.Padding=new Thickness(12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));noticeStack=new StackPanel();box.Child=noticeStack;DrawNotices();return box;}
   static string Age(DateTime t){
    var a=DateTime.UtcNow-t;return a.TotalMinutes<1?"сейчас":a.TotalMinutes<60?(int)a.TotalMinutes+" мин":a.TotalHours<24?(int)a.TotalHours+" ч":t.ToLocalTime().ToString("d MMM",ru).TrimEnd('.');}
   Border TextButton(string text,bool chosen,Action a){
@@ -42,7 +48,7 @@ partial class Luna{
    var rows=new StackPanel();
    if(noticePage==0){
     foreach(var group in Notices.Now.GroupBy(n=>n.App)){
-     var top=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(5,6,0,5)};var icon=group.First().Icon;
+     var top=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(5,6,0,5)};var icon=IconFor(group.First().AppId)??group.First().Icon;
      if(icon!=null){var i=new Image{Source=icon,Width=18,Height=18,Margin=new Thickness(0,0,7,0)};RenderOptions.SetBitmapScalingMode(i,BitmapScalingMode.HighQuality);top.Children.Add(i);}
      top.Children.Add(Label(group.Key,12,secondary,true));rows.Children.Add(top);
      foreach(var item in group){var n=item;rows.Children.Add(Card(n.Title,n.Body,null,Age(n.Time),()=>{Conceal(notices);if(n.AppId.Length>0)try{Process.Start("explorer.exe",@"shell:AppsFolder\"+n.AppId);}catch{}Notices.Remove(n.Id);},()=>Notices.Remove(n.Id)));}
@@ -56,6 +62,10 @@ partial class Luna{
    }
    noticeStack.Children.Add(new ScrollViewer{Content=rows,MaxHeight=440,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   }
+  // The picture from the dock is clearer than the small logo that Windows gives.
+  static ImageSource IconFor(string id){
+   if(id.Length==0)return null;var p=pins.Concat(Profile.Groups.Values.SelectMany(g=>g)).FirstOrDefault(x=>x[1].EndsWith("\\"+id,StringComparison.OrdinalIgnoreCase));if(p==null)return null;
+   var tile=Tile(p,36);tile.Measure(new Size(36,36));tile.Arrange(new Rect(0,0,36,36));tile.UpdateLayout();var b=new System.Windows.Media.Imaging.RenderTargetBitmap(72,72,192,192,PixelFormats.Pbgra32);b.Render(tile);b.Freeze();return b;}
   UIElement Empty(string text,Action a){
    var t=Label(text,13,secondary);t.TextWrapping=TextWrapping.Wrap;t.TextAlignment=TextAlignment.Center;t.Margin=new Thickness(16,22,16,26);if(a!=null){t.Cursor=System.Windows.Input.Cursors.Hand;t.MouseLeftButtonUp+=delegate{a();};}return t;}
   Border Card(string title,string body,ImageSource picture,string age,Action act,Action remove){

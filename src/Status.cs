@@ -98,7 +98,8 @@ partial class Luna {
     Tray(host.screen.Bounds,(int)pt.X,(int)((Top+6)*host.scale),hadTray);hadTray=false;};
    parts["tray"]=arrow;
    lang=Label("",14,ink,true);
-   parts["lang"]=ControlBox(lang,41,"Параметры клавиатуры",()=>Open("ms-settings:typing"));
+   parts["lang"]=ControlBox(lang,41,"Сменить язык. Правая кнопка: выбор и параметры",NextLanguage);
+   ((Border)parts["lang"]).MouseRightButtonUp+=(o,e)=>{e.Handled=true;host.LanguageMenu();};
    net=Glyph("\uE839");if(opt.NetSpeed){net=Label("",9.5,ink,true);net.TextAlignment=TextAlignment.Right;net.LineHeight=12;net.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;}
    parts["net"]=ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status"));
    if(Visible("sound"))parts["sound"]=VolumeButton();if(Visible("bell"))parts["bell"]=BellButton();

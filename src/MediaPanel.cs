@@ -35,7 +35,7 @@ partial class Luna{
   public bool MediaChanged(){
    if(mediaBox==null)return false;
    bool shown=MediaShown;var s=Media.Now;
-   bool resized=aim!=Used;
+   bool resized=aim!=Used;FitNotices();
    if(resized){
     // The block grows from its right edge. The buttons appear while it opens and go before it closes.
     double from=plate.Width,to=aim=Used;var box=mediaBox;var body=plate;var cap=snow;double snowFrom=cap==null?0:cap.Width;
