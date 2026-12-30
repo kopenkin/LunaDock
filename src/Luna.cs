@@ -65,8 +65,11 @@ partial class Luna:Window{
     if(proof){Proof();return;}
     Log.Write("start "+typeof(Luna).Assembly.GetName().Version+", pins="+pins.Count);
     pulse=new Pulse(own,true);
-    Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();};Sound.Start();
-    Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();};Media.Start();Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();Refresh();
+    Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();TellDevice();};Sound.Start();
+    Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();};Media.Start();
+    Notices.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.NoticesChanged();};if(opt.Bell)Notices.Start();
+    Brightness.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();};Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
+    Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();Refresh();
     if(args.Contains("--settings"))Settings();
     var slow=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(500)};
     slow.Tick+=delegate{Slow(request);};slow.Start();
@@ -83,7 +86,7 @@ partial class Luna:Window{
  static int beat;
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
-  CheckGuard();
+  CheckGuard();WatchLanguage();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}
   if(bars.Any(b=>b.Busy))return;
@@ -141,7 +144,7 @@ partial class Luna:Window{
   AllowDrop=true;Drop+=(o,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))Pin((string[])e.Data.GetData(DataFormats.FileDrop));};
   idle.Tick+=delegate{Draw();};
   Closed+=delegate{
-   Rest(false);ClosePeek();CloseFolder();ClearGlass();if(status!=null)status.Close();
+   Rest(false);ClosePeek();CloseFolder();if(island!=null)island.Close();ClearGlass();if(status!=null)status.Close();
    if(!testing&&!retired&&bars.Contains(this)&&!Dispatcher.HasShutdownStarted)Application.Current.Shutdown();};
  }
  IntPtr NoFocus(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
@@ -149,6 +152,7 @@ partial class Luna:Window{
 
  static string DotColor{get{return opt.Theme==1?"#30394E":"#EDF4FF";}}
  void ClearTiles(){
+  if(island!=null){island.Close();island=null;}
   foreach(var b in buttons)canvas.Children.Remove(b);foreach(var d in dots)canvas.Children.Remove(d);
   buttons.Clear();dots.Clear();marked.Clear();items=new List<string[]>();plateKey="";placed=false;
  }
@@ -212,7 +216,7 @@ partial class Luna:Window{
   groups.Clear();groups.Add(0);
   if(opt.Split&&count>2){
    if(IsFolder(items[0]))groups.Add(1);else if(items[0]==StartTile&&count>3&&IsFolder(items[1]))groups.Add(2);
-   if(IsFolder(items[count-1]))groups.Add(count-1);
+   if(IsFolder(items[count-1])||IsBin(items[count-1]))groups.Add(count-1);
    if(groups.Count==1)groups.Add(count/2);}
   groups.Add(count);
   step=Math.Min(opt.Size+opt.Gap,(length-reserve-125-24*(groups.Count-2))/Math.Max(1,count));icon=Math.Max(10,Math.Min(opt.Size,step-4));
@@ -327,15 +331,19 @@ partial class Luna:Window{
  void Menu(string[] p,string[] group=null){
   int k=p==null?-1:pins.IndexOf(p);
   menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};
-  if(p!=null&&IsGroup(p)){
+  if(p==null){Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
+  else if(p==StartTile)SystemMenu();
+  else if(IsBin(p))BinMenu();
+  else if(IsGroup(p)){
    AddHeading(p[0]);Add("Распустить папку",()=>Dissolve(p),"\uE8B7");
    if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
    popup.Items.Add(new Separator());
-  }else if(p!=null&&p!=StartTile){
+  }else{
    AddHeading(p[0]);AddJumpItems(p);
    bool known=k>=0||group!=null;
    if(known)Add(windows.ContainsKey(NameFor(p))?"Открыть новое окно":"Открыть",()=>Launch(p),"\uE8A7");
-   else if(pins.Count<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
+   if(CanElevate(p))Add("Запуск от администратора",()=>{try{Expect(p,screen);Execute(p[1],null,screen,null,"runas");}catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}},"\uE7EF");
+   if(!known&&pins.Count<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
    AddMoveItems(p);AddCloseItem(p,Add);
    if(known)popup.Items.Add(new Separator());
    if(group!=null){Add("Вернуть из папки в док",()=>OutOfGroup(p,group),"\uE8B7");}

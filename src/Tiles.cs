@@ -84,6 +84,8 @@ partial class Luna {
  if(p==StartTile){
  var panes=light?Fade("#22A6FF","#0067DB"):lilac?Fade("#FFFFFF","#E8EEFF"):Fade("#7CDDFF","#2DADFF");
  At(art,Shape("M19,19 H47 V47 H19 Z M53,19 H81 V47 H53 Z M19,53 H47 V81 H19 Z M53,53 H81 V81 H53 Z",panes),0,0);
+ }else if(IsBin(p)){
+ DrawBin(art);
  }else if(IsGroup(p)){
  DrawGroup(art,p);
  }else if(folder){

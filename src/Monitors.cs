@@ -20,15 +20,15 @@ partial class Luna{
 
  static void Expect(string[] p,Screen s){
   if(!opt.OpenHere||Screen.AllScreens.Length<2)return;
-  string name=IsFolder(p)?"-explorer":NameFor(p);if(name=="-"||name=="")return;
+  string name=IsFolder(p)||IsBin(p)?"-explorer":NameFor(p);if(name=="-"||name=="")return;
   dirty=true;Sample();openings.RemoveAll(o=>String.Equals(o.name,name,StringComparison.OrdinalIgnoreCase));
   // Large programs show a splash window first, so later windows are followed for a while too.
   openings.Add(new Opening{name=name,screen=s.DeviceName,until=DateTime.UtcNow.AddSeconds(25),known=new HashSet<IntPtr>(tracked)});
  }
  // Passes the screen to Windows as well: many programs then open there right away.
- static void Execute(string file,string folder,Screen s,string arguments=null){
+ static void Execute(string file,string folder,Screen s,string arguments=null,string verb=null){
   var b=s.Bounds;
-  var info=new ExecuteInfo{size=Marshal.SizeOf(typeof(ExecuteInfo)),mask=0x200400,file=file,parameters=arguments,directory=folder,show=1,
+  var info=new ExecuteInfo{size=Marshal.SizeOf(typeof(ExecuteInfo)),mask=0x200400,verb=verb,file=file,parameters=arguments,directory=folder,show=1,
    monitor=MonitorFromPoint(new System.Drawing.Point(b.X+b.Width/2,b.Y+b.Height/2),2)};
   if(!ShellExecuteEx(ref info)){int code=Marshal.GetLastWin32Error();if(code!=1223)throw new System.ComponentModel.Win32Exception(code);}
  }

@@ -225,6 +225,18 @@ partial class Luna{
    var s=Now;if(!s.Available)return;bool mute=!s.Mute;
    work.Add(delegate{Connect();if(endpoint!=null)endpoint.SetMute(mute,ref context);Ask(false);});
   }
+  static int nudge;static string nudged;
+  // Quick turns of the wheel over one icon are added up and sent together.
+  public static void NudgeApp(string process,int steps,Action<bool,double> done){
+   if(nudged!=process){nudged=process;Interlocked.Exchange(ref nudge,0);}
+   if(Interlocked.Add(ref nudge,steps)!=steps)return;
+   work.Add(delegate{
+    int by=Interlocked.Exchange(ref nudge,0);Connect();var mine=new List<ISimpleVolume>();
+    Sessions((k,image,volume)=>{if(image!=null&&String.Equals(Path.GetFileNameWithoutExtension(image),process,StringComparison.OrdinalIgnoreCase))mine.Add(volume);});
+    double level=0;
+    if(mine.Count>0){level=Limit(Math.Round(mine.Max(v=>v.GetMasterVolume())*100+by*4)/100);foreach(var v in mine){v.SetMasterVolume((float)level,ref context);if(by>0)v.SetMute(false,ref context);}}
+    ui.BeginInvoke(new Action(delegate{done(mine.Count>0,level);}));});
+  }
   public static void SetApp(string key,double level,bool mute){
    float v=Limit(level);
    work.Add(delegate{Connect();Sessions((k,image,volume)=>{if(k!=key)return;volume.SetMasterVolume(v,ref context);volume.SetMute(mute,ref context);});});

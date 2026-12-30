@@ -20,7 +20,7 @@ partial class Luna{
   }
   protected override void WndProc(ref System.Windows.Forms.Message m){
    // 8006 asks for attention. The end of blinking and a withdrawn request look the same (6), so neither is used.
-   if(m.Msg==id&&id!=0){long code=m.WParam.ToInt64();if(code==0x8006)Called(m.LParam);else if(code==4||code==0x8004)Answered(m.LParam);}
+   if(m.Msg==id&&id!=0){long code=m.WParam.ToInt64();if(code==0x8006)Called(m.LParam);else if(code==4||code==0x8004)Answered(m.LParam);else if(code==8)WatchLanguage();}
    base.WndProc(ref m);
   }
   public void Stop(){DeregisterShellHookWindow(Handle);DestroyHandle();}

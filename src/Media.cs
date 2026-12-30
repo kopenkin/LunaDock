@@ -38,7 +38,7 @@ partial class Luna{
     catch(Exception ex){if(++failures<=3)Log.Write("media: "+ex.GetType().Name+" "+ex.HResult.ToString("X8"));newSession=true;Publish(new State());}
   }
   static void Ask(){if(Interlocked.Exchange(ref asked,1)==0)work.Add(Refresh);}
-  static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op){
+  public static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op){
    for(int i=0;op.Status==AsyncStatus.Started;i++){if(i>400)throw new TimeoutException();Thread.Sleep(i<20?2:10);}
    return op.GetResults();}
 
@@ -83,7 +83,7 @@ partial class Luna{
    Publish(next);
   }
   static void Publish(State s){Now=s;ui.BeginInvoke(DispatcherPriority.Normal,new Action(delegate{var c=Changed;if(c!=null)c();}));}
-  static BitmapSource Picture(IRandomAccessStreamReference source){
+  public static BitmapSource Picture(IRandomAccessStreamReference source){
    if(source==null)return null;
    try{
     using(var stream=Wait(source.OpenReadAsync()))using(var reader=new DataReader(stream.GetInputStreamAt(0))){

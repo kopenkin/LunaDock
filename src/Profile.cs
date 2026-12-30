@@ -13,6 +13,7 @@ public class Options{
  public bool Replace=false,Reserve=false,StartPanel=true,Previews=true,Live=true,Acrylic=true;
  public bool Split=false,Primary=false,Dots=true,Tips=true,Magnify=false,Clock=true;
  public bool OpenHere=true,DotsHere=false,Media=true,Bounce=true,AutoCheck=true;
+ public bool Island=true,LanguageSign=true,Bell=true,Bin=true,NetSpeed=false;public string City="";
  public int Round=65,Shade=29;
  public static Options Read(string file){
   using(var f=File.OpenRead(file))return (Options)new XmlSerializer(typeof(Options)).Deserialize(f);}

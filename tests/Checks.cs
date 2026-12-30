@@ -10,7 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -28,6 +28,7 @@ class Checks{
    if(args[0]=="media")Luna.MediaChecks();
    if(args[0]=="extras")Luna.ExtraChecks();
    if(args[0]=="update")Luna.UpdateChecks(args.Contains("--online"));
+   if(args[0]=="fresh")Luna.FreshChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
   }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
@@ -233,7 +234,7 @@ partial class Luna{
   int changes=0;Media.Changed+=delegate{changes++;foreach(var b in bars)if(b.status.MediaChanged())b.Place();};
   Media.Start();Media.Drain();
   var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
-  double narrow=bar.status.Used,left=bar.status.Left;Checks.Is(!Media.Now.Active&&narrow==326,"nothing plays: the block has its usual width");
+  double narrow=bar.status.Used,left=bar.status.Left;Checks.Is(!Media.Now.Active&&narrow==(opt.Bell?366:326),"nothing plays: the block has its usual width");
   var player=new Windows.Media.Playback.MediaPlayer{Volume=0};
   var item=new Windows.Media.Playback.MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav)));
   var show=item.GetDisplayProperties();show.Type=Windows.Media.MediaPlaybackType.Music;show.MusicProperties.Title="Тихая песня";show.MusicProperties.Artist="Luna";item.ApplyDisplayProperties(show);
@@ -336,6 +337,82 @@ partial class Luna{
   Update.Install();done();
   var now=FileVersionInfo.GetVersionInfo(place+@"\LunaDock.exe");Checks.Is(now.FileMajorPart==offered.Number.Major&&now.FileMinorPart==offered.Number.Minor&&now.FileBuildPart==offered.Number.Build,"downloaded, verified and installed: "+now.FileVersion);
   string copy=File.ReadAllText(place+@"\last-backup.txt");Checks.Is(File.ReadAllText(copy+@"\LunaDock.exe")=="old","the previous version is kept for return");
+ }
+ static void Shot(FrameworkElement e,string name){
+  var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(e.ActualWidth),(int)Math.Ceiling(e.ActualHeight),96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(e);
+  var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+name))png.Save(f);}
+ public static void FreshChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Island=opt.Bell=opt.Bin=opt.LanguageSign=true;pins=Profile.LoadPins();
+  Notices.Changed+=delegate{foreach(var b in bars)b.status.NoticesChanged();};
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(250);
+  Checks.Is(IsBin(bar.items.Last())&&bar.buttons.Count==pins.Count+PinOffset+1,"the bin stands at the end of the dock");
+
+  // Capsule
+  bar.Say("volume",Symbol("\uE994",18,"#FFFFFF"),"Громкость",null,.48);Wait(450);var isle=bar.island;
+  Checks.Is(isle.Shown&&isle.IsVisible&&isle.Number=="48 %","capsule appears with the level");
+  Shot((FrameworkElement)isle.Content,"isle1.png");
+  double foot=isle.Top+isle.Height,plate=bar.Top+bar.edge;Checks.Is(Math.Abs(isle.Left+isle.Width/2-(bar.Left+bar.mid))<1&&foot-16<=plate,"it stands in the middle above the dock, "+(plate-foot+16).ToString("0")+" px away");
+  for(int i=0;i<10;i++){bar.Say("volume",Symbol("\uE994",18,"#FFFFFF"),"Громкость",null,.5+i*.02);Wait(30);}
+  Checks.Is(bar.island==isle&&isle.Number=="68 %","turning the wheel changes the same capsule");
+  bar.Say("track",Symbol("\uE8D6",16,"#FFFFFF"),"Название песни","Исполнитель",-1);Wait(350);Checks.Is(isle.Text=="Название песни","another event takes its place");Shot((FrameworkElement)isle.Content,"isle2.png");
+  bar.Say("corner",Symbol("\uE994",18,"#FFFFFF"),"Громкость",null,.3,bar.length-180);Wait(100);Checks.Is(isle.Left+isle.Width<=bar.Left+bar.length+1,"near the corner it stays on the screen");
+  Checks.Is(Soon(()=>!isle.IsVisible,3500),"and it leaves by itself");
+  bar.full=true;bar.Say("x",new System.Windows.Controls.Border(),"x",null,-1);Checks.Is(!isle.Shown,"nothing appears over a game");bar.full=false;
+
+  // Language
+  WatchLanguage();int real=typedWith;Checks.Is(sign==null,"the first look at a window is not a switch");
+  if(real!=0){typedWith=real==0x409?0x419:0x409;testing=false;int me=own;WatchLanguage();testing=true;Checks.Is(sign!=null&&sign.IsVisible&&sign.Text.Length==2,"a switch shows the language: "+(sign==null?"-":sign.Text));Checks.Is(Soon(()=>!sign.IsVisible,2500),"the sign goes away");}
+
+  // Brightness: two percent there and back
+  Brightness.Refresh();Brightness.Drain();Wait(80);var shown=Brightness.Now;
+  Checks.Is(shown.Count==Forms.Screen.AllScreens.Length,shown.Count+" monitors answer: "+String.Join(", ",shown.Select(d=>d.Name+" "+d.Percent+" %")));
+  if(shown.Count>0){var d=shown.Last();int was=d.Percent,to=was>50?was-4:was+4;try{for(int i=0;i<20;i++)Brightness.Set(d,was+(to-was)*i/19);Brightness.Drain();Thread.Sleep(150);Brightness.Refresh();Brightness.Drain();int got=Brightness.Now.First(x=>x.Device==d.Device).Percent;Checks.Is(Math.Abs(got-to)<=1,"the monitor follows the slider: "+got+" %");}
+   finally{Brightness.Set(d,was);Brightness.Drain();Thread.Sleep(150);Brightness.Refresh();Brightness.Drain();}Checks.Is(Brightness.Now.First(x=>x.Device==d.Device).Percent==was,"brightness is back: "+was+" %");}
+
+  // Volume of one application: our own silent player
+  string wav=Paths.Data+"silence.wav";using(var w=new BinaryWriter(File.Create(wav))){int n=8000*40;w.Write("RIFF".ToCharArray());w.Write(36+n);w.Write("WAVEfmt ".ToCharArray());w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(8000);w.Write(8000);w.Write((short)1);w.Write((short)8);w.Write("data".ToCharArray());w.Write(n);w.Write(Enumerable.Repeat((byte)128,n).ToArray());}
+  Sound.Start();var player=new Windows.Media.Playback.MediaPlayer{Volume=0};player.CommandManager.IsEnabled=false;player.Source=Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav));player.Play();Wait(900);
+  bool found=false;double level=-1;string self=Process.GetCurrentProcess().ProcessName;for(int i=0;i<5;i++)Sound.NudgeApp(self,-1,(f,l)=>{found=f;level=l;});Sound.Drain();Wait(150);
+  Checks.Is(found&&Math.Abs(level-.8)<.011,"five turns of the wheel over an icon: "+Math.Round(level*100)+" %");for(int i=0;i<5;i++)Sound.NudgeApp(self,1,(f,l)=>{level=l;});Sound.Drain();Wait(100);Checks.Is(level>.99,"and back");
+  Sound.NudgeApp("no-such-program",1,(f,l)=>{found=f;});Sound.Drain();Wait(80);Checks.Is(!found,"a silent program is reported as silent");player.Dispose();
+
+  // Notifications: ours appears and only ours is removed
+  Notices.Start();Notices.Drain();Wait(300);Notices.Drain();Wait(100);Checks.Is(Notices.Allowed,"Windows lets the dock read notifications");int others=Notices.Now.Count;
+  string mark="Luna check "+Guid.NewGuid().ToString("N");var xml=new Windows.Data.Xml.Dom.XmlDocument();xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>"+mark+"</text><text>Body</text></binding></visual><audio silent='true'/></toast>");
+  const string shell=@"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";var clock=Stopwatch.StartNew();
+  Windows.UI.Notifications.ToastNotificationManager.CreateToastNotifier(shell).Show(new Windows.UI.Notifications.ToastNotification(xml));
+  bool came=Soon(()=>Notices.Now.Any(n=>n.Title==mark),23000);Checks.Is(came&&clock.ElapsedMilliseconds<4000,"a new notification arrives after "+clock.ElapsedMilliseconds+" ms");
+  if(came){var mine=Notices.Now.First(n=>n.Title==mark);Checks.Is(Notices.Fresh&&mine.Body=="Body"&&mine.App.Length>0,"with its text and program ("+mine.App+"), the bell gets a dot");Notices.Seen();Checks.Is(!Notices.Fresh,"opening the panel clears the dot");
+   Notices.Remove(mine.Id);Notices.Drain();Notices.Ask();Notices.Drain();Wait(200);Notices.Drain();Checks.Is(Notices.Now.All(n=>n.Id!=mine.Id)&&Notices.Now.Count>=others,"only this one is removed, "+others+" others stay");}
+
+  Notices.AskClips();Notices.DrainClips();Wait(50);Checks.Is(Notices.ClipsOn&&Notices.Clips.Count>0,"clipboard history: "+Notices.Clips.Count+" entries");
+  var top=Notices.Clips.FirstOrDefault();string held=null;try{if(System.Windows.Clipboard.ContainsText())held=System.Windows.Clipboard.GetText();}catch{}
+  // Chosen again only when it is what the clipboard holds anyway.
+  if(top!=null&&top.Text!=null&&top.Text==held){bool taken=false;Notices.Take(top,()=>taken=true);Notices.DrainClips();Checks.Is(Soon(()=>taken)&&System.Windows.Clipboard.GetText()==held,"an entry can be chosen");}else Console.WriteLine("info  the clipboard holds something else, choosing is not checked");
+  Notices.Clips=new List<Notices.Clip>();
+
+  // Pictures with invented contents
+  var kept=Notices.Now;var utc=DateTime.UtcNow;
+  Notices.Now=new List<Notices.Item>{new Notices.Item{Id=1,App="Почта",AppId="",Title="Встреча перенесена",Body="Новое время: завтра в 11:00, ссылка прежняя.",Time=utc.AddMinutes(-4)},new Notices.Item{Id=2,App="Почта",AppId="",Title="Заказ доставлен",Body="",Time=utc.AddHours(-3)},new Notices.Item{Id=3,App="Музыка",AppId="",Title="Вышел новый альбом",Body="Послушайте прямо сейчас",Time=utc.AddDays(-2)}};
+  Save(bar.status.NoticeSheet(),"notices.png");
+  Notices.Clips=new List<Notices.Clip>{new Notices.Clip{Text="Скопированный текст, который можно вставить одним щелчком",Time=utc},new Notices.Clip{Text="https://example.com",Time=utc.AddMinutes(-20)}};Save(bar.status.NoticeSheet(1),"clips.png");Notices.Now=kept;Notices.Clips=new List<Notices.Clip>();
+  Sound.Update(true);Sound.Drain();Wait(80);Save(bar.status.SoundSheet(),"control.png");
+  binFull=true;Save(Tile(BinTile,100),"bin-full.png");binFull=false;Save(Tile(BinTile,100),"bin-empty.png");
+  foreach(var pair in new[]{new KeyValuePair<string,string[]>("menu-start.png",StartTile),new KeyValuePair<string,string[]>("menu-app.png",pins.First(p=>CanElevate(p)))}){bar.Menu(pair.Value);Wait(200);Shot(bar.popup,pair.Key);bar.popup.IsOpen=false;Wait(60);}
+
+  // Recycle Bin: one file of ours goes in, is found there and is removed again
+  string file=Paths.Data+"Luna check "+Guid.NewGuid().ToString("N")+".txt",name=Path.GetFileNameWithoutExtension(file);File.WriteAllText(file,"x");
+  Checks.Is(Accepts(BinTile,new[]{file})&&!Accepts(StartTile,new[]{file}),"files can be dropped on the bin");ToBin(new[]{file});Checks.Is(Soon(()=>!File.Exists(file)),"the file leaves its folder");
+  string inside=null;dynamic explorer=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));foreach(dynamic i in explorer.NameSpace(10).Items())if(((string)i.Name).StartsWith(name))inside=i.Path;
+  Checks.Is(inside!=null&&File.Exists(inside),"and can be restored from the bin");
+  if(inside!=null&&Path.GetFileName(inside).StartsWith("$R")){File.Delete(inside);File.Delete(Path.Combine(Path.GetDirectoryName(inside),"$I"+Path.GetFileName(inside).Substring(2)));}
+
+  Checks.Is(!Weather.On,"no city: the weather asks nobody");opt.City="Paris";Weather.Ask();
+  Checks.Is(Soon(()=>Weather.Now!=null||Weather.Problem!=null,15000)&&Weather.Now!=null,"weather: "+(Weather.Now==null?Weather.Problem:Weather.Now.Place+" "+Weather.Degrees(Weather.Now.Degrees)+", "+Weather.Words(Weather.Now.Code)+", "+Weather.Now.Days.Count+" days"));
+  if(Weather.Now!=null){var box=Status.Sheet(12);box.Padding=new Thickness(14);box.Width=270;box.Child=bar.status.WeatherView();Save(box,"weather.png");}
+  Checks.Is(NetMeter.Text()!=null&&Soon(()=>NetMeter.Text().Contains("↓"),3000),"network speed is measured");
+  string log=File.Exists(Paths.Data+"checks.log")?File.ReadAllText(Paths.Data+"checks.log"):"";Checks.Is(!log.Contains("Luna check")&&!log.Contains("Paris"),"no contents in the log");
+  bar.retired=true;bar.Close();
  }
  public static void WindowChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.DotsHere=false;pins=Profile.LoadPins();

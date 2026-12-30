@@ -50,6 +50,7 @@ partial class Luna{
  static List<string[]> AllItems(){
  var list=new List<string[]>(pins);if(opt.StartPanel)list.Insert(0,StartTile);
  if(opt.Live&&!testing)list.AddRange(extras.Values.Where(x=>running.ContainsKey(x[3])&&!Pinned(x[3])).OrderBy(x=>x[0]));
+ if(opt.Bin&&(!testing||binInTests))list.Add(BinTile);
  return list;}
  Point origin;string[] grab,hover;bool dragging;
  DispatcherTimer hoverTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(430)};
@@ -61,7 +62,7 @@ partial class Luna{
  SetForegroundWindow(h);
  }
  void SelectTask(string[] p,FrameworkElement tile){
- if(p==StartTile){Combo(0x11,0x1B);return;}if(IsGroup(p)){OpenFolder(p,tile);return;}IntPtr h;
+ if(p==StartTile){Combo(0x11,0x1B);return;}if(IsGroup(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
  if(running.TryGetValue(NameFor(p),out h)&&IsWindow(h)){
  var foreground=GetForegroundWindow();List<IntPtr> group;
  if(windows.TryGetValue(NameFor(p),out group)){
@@ -75,7 +76,7 @@ partial class Luna{
  hoverTimer.Stop();if(peek!=null){peek.Close();peek=null;}
  }
  void Bind(FrameworkElement tile,string[] item){
- BindDrop(tile,item);
+ BindDrop(tile,item);tile.MouseWheel+=(o,e)=>{e.Handled=true;TileWheel(item,tile,e.Delta>0?1:-1);};
  tile.MouseEnter+=delegate{
  if(grab!=null||menu||folder!=null||!opt.Previews)return;
  ClosePeek();hover=item;

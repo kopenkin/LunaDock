@@ -23,22 +23,34 @@ partial class Luna {
   if(networkChanged){networkChanged=false;try{online=NetworkInterface.GetIsNetworkAvailable();}catch{}}
   return online;
  }
+ // Received and sent per second on the connection that leads outside.
+ static class NetMeter{
+  static string text="";static long down=-1,up;static DateTime last;static int busy;
+  static string Short(double b){b*=8;return b<1e6?(b/1e3).ToString("0")+"К":(b/1e6).ToString(b<1e8?"0.0":"0")+"М";}
+  public static string Text(){
+   if((DateTime.UtcNow-last).TotalMilliseconds>950&&System.Threading.Interlocked.Exchange(ref busy,1)==0)System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+    try{
+     long d=0,u=0;foreach(var n in NetworkInterface.GetAllNetworkInterfaces()){if(n.OperationalStatus!=OperationalStatus.Up||n.NetworkInterfaceType==NetworkInterfaceType.Loopback||n.GetIPProperties().GatewayAddresses.Count==0)continue;var s=n.GetIPStatistics();d+=s.BytesReceived;u+=s.BytesSent;}
+     var now=DateTime.UtcNow;double time=(now-last).TotalSeconds;if(down>=0&&time<5&&d>=down&&u>=up)text="↓"+Short((d-down)/time)+"\n↑"+Short((u-up)/time);else text="↓0К\n↑0К";down=d;up=u;last=now;
+    }catch{last=DateTime.UtcNow;}System.Threading.Interlocked.Exchange(ref busy,0);});
+   return text;}
+ }
  partial class Status : Window {
-  const double width=326;
+  static double width{get{return opt.Bell?366:326;}}
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
   Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
-  Border plate;double PanelOffset{get{return Width-width-8;}}
+  Border plate;double PanelOffset{get{return Width-334;}}
   TextBlock time,date,lang,net;
   Popup calendar;
   protected string ink,secondary;
   bool calendarOpen,soundOpen;string look="";
-  bool open{get{return calendarOpen||soundOpen||playerOpen;}}
+  bool open{get{return calendarOpen||soundOpen||playerOpen||noticesOpen;}}
   static CultureInfo ru=CultureInfo.GetCultureInfo("ru-RU");
   public Status(){
    Title="Luna Dock · Часы";ShowInTaskbar=false;ShowActivated=false;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
    AllowsTransparency=true;Topmost=true;Background=Brushes.Transparent;WindowStartupLocation=WindowStartupLocation.Manual;
    MouseRightButtonUp+=delegate{Settings();};
-   Closed+=delegate{foreach(var p in new[]{calendar,sound,bubble,player})if(p!=null)p.IsOpen=false;};
+   Closed+=delegate{foreach(var p in new[]{calendar,sound,bubble,player,notices})if(p!=null)p.IsOpen=false;};
   }
   protected Border ControlBox(FrameworkElement content,double w,string hint,Action click){
    var b=Box(11,Brushes.Transparent);b.Height=43;b.Width=w;b.Cursor=Cursors.Hand;b.Child=content;
@@ -53,13 +65,14 @@ partial class Luna {
   protected TextBlock Glyph(string glyph){
    var t=Label(glyph,20,ink);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");return t;}
   public void Place(Luna host){
+   owner=host;
    var w=DockArea(host.screen);
    bool light=opt.Theme==1;
    ink=light?"#20263B":"#FFFFFF";secondary=light?"#475170":"#E2E5F7";
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
    if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
    // The contents are rebuilt only when their appearance changes.
-   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Round+"|"+opt.Shade+"|"+host.scale;
+   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
    plate=Plate(h);plate.Width=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;
    var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};plate.Child=row;
@@ -73,9 +86,9 @@ partial class Luna {
    row.Children.Add(arrow);
    lang=Label("",14,ink,true);
    row.Children.Add(ControlBox(lang,41,"Параметры клавиатуры",()=>Open("ms-settings:typing")));
-   net=Glyph("\uE839");
+   net=Glyph("\uE839");if(opt.NetSpeed){net=Label("",9.5,ink,true);net.TextAlignment=TextAlignment.Right;net.LineHeight=12;net.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;}
    row.Children.Add(ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status")));
-   row.Children.Add(VolumeButton());
+   row.Children.Add(VolumeButton());if(opt.Bell)row.Children.Add(BellButton());else bellMark=null;
    var divider=Box(1,Paint(light?"#45000000":"#50FFFFFF"));divider.Width=1;divider.Height=28;divider.Margin=new Thickness(6,0,6,0);row.Children.Add(divider);
    var clock=new StackPanel();
    time=Label("",22,ink,true);date=Label("",11.5,secondary,true);
@@ -97,7 +110,7 @@ partial class Luna {
    var stack=new StackPanel();box.Child=stack;
    DateTime month=DateTime.Today.AddDays(1-DateTime.Today.Day);
    Action draw=null;draw=delegate{
-    stack.Children.Clear();var head=new StackPanel{Orientation=Orientation.Horizontal};
+    stack.Children.Clear();if(Weather.On)stack.Children.Add(WeatherView());var head=new StackPanel{Orientation=Orientation.Horizontal};
     head.Children.Add(ControlBox(Label("‹",22,ink),36,"Назад",()=>{month=month.AddMonths(-1);draw();}));
     head.Children.Add(ControlBox(Label(ru.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",ru)),15,ink,true),180,"Сегодня",()=>{month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);draw();}));
     head.Children.Add(ControlBox(Label("›",22,ink),36,"Вперёд",()=>{month=month.AddMonths(1);draw();}));
@@ -110,9 +123,23 @@ partial class Luna {
      var label=Label(dt.Day.ToString(),13,today?"#1D1539":ink,today);label.TextAlignment=TextAlignment.Center;
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
     stack.Children.Add(cells);
-   };draw();
+   };draw();redrawCalendar=draw;Weather.Ask();
    calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=box,HorizontalOffset=PanelOffset+1};
    var mine=calendar;calendar.Closed+=delegate{closed[mine]=DateTime.UtcNow;calendarOpen=false;};calendarOpen=true;calendar.IsOpen=true;CloseOutside();
+  }
+  Action redrawCalendar;public void WeatherChanged(){if(calendarOpen&&redrawCalendar!=null)redrawCalendar();}
+  public FrameworkElement WeatherView(){
+   var box=new StackPanel{Margin=new Thickness(4,0,4,10)};var s=Weather.Now;
+   if(s==null){box.Children.Add(Label(Weather.Problem??"Узнаю погоду…",12.5,secondary));return box;}
+   var symbols=new FontFamily("Segoe UI Emoji, Segoe UI Symbol");
+   var top=new DockPanel();var sign=Label(Weather.Sign(s.Code),30,ink);sign.FontFamily=symbols;sign.Margin=new Thickness(0,0,10,0);DockPanel.SetDock(sign,Dock.Left);top.Children.Add(sign);
+   var now=Label(Weather.Degrees(s.Degrees),26,ink,true);DockPanel.SetDock(now,Dock.Right);top.Children.Add(now);
+   var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center};var place=Label(s.Place,13.5,ink,true);place.TextTrimming=TextTrimming.CharacterEllipsis;words.Children.Add(place);words.Children.Add(Label(Weather.Words(s.Code),12,secondary));top.Children.Add(words);box.Children.Add(top);
+   var days=new UniformGrid{Columns=Math.Max(1,s.Days.Count),Margin=new Thickness(0,8,0,0)};
+   foreach(var d in s.Days){
+    var cell=new StackPanel();var name=Label(d.Date.Date==DateTime.Today?"Сег":ru.TextInfo.ToTitleCase(d.Date.ToString("ddd",ru)),11,secondary,true);var g=Label(Weather.Sign(d.Code),16,ink);g.FontFamily=symbols;var t=Label(Weather.Degrees(d.High)+" "+Weather.Degrees(d.Low),10.5,ink);
+    foreach(var x in new[]{name,g,t}){x.HorizontalAlignment=HorizontalAlignment.Center;cell.Children.Add(x);}days.Children.Add(cell);}
+   box.Children.Add(days);return box;
   }
   // Align the visible edges of the glyphs, including narrow leading and trailing digits.
   static Rect ClockInk(TextBlock text){
@@ -134,7 +161,7 @@ partial class Luna {
   public void Tick(){
    SetClock(DateTime.Now);
    try{uint pid;int id=(int)(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),out pid)).ToInt64()&65535);string code=CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant();if(lang.Text!=code)lang.Text=code;}catch{lang.Text="—";}
-   string link=Online()?"\uE839":"\uE774";if(net.Text!=link)net.Text=link;
+   string link=opt.NetSpeed?NetMeter.Text():Online()?"\uE839":"\uE774";if(net.Text!=link)net.Text=link;
   }
   public void UpdateVisibility(Luna host,double x,double y){
    bool near=x>=PlateLeft-8&&x<=Left+Width&&y>=Top&&y<=Top+Height+opt.Inset;

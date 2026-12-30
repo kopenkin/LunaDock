@@ -15,7 +15,7 @@ using Path=System.IO.Path;
 partial class Luna{
  static void Proof(){
  var w=new Studio();w.ShowActivated=false;w.ShowInTaskbar=false;w.Left=-6000;w.Top=-6000;w.WindowStartupLocation=WindowStartupLocation.Manual;w.Show();
- for(int i=0;i<5;i++){
+ for(int i=0;i<6;i++){
  w.page=i;w.Rebuild();w.UpdateLayout();
  var src=new RenderTargetBitmap((int)w.Width,(int)w.Height,96,96,PixelFormats.Pbgra32);src.Render(w.Content as Visual);
  var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(src));using(var stream=File.Create(Paths.Data+"proof"+(i>2?i+3:i)+".png"))enc.Save(stream);}
@@ -144,7 +144,7 @@ partial class Luna{
  }}
  }
  void Row(string name,FrameworkElement control){
- var b=Box(12,Paint("#23242E"));b.Margin=new Thickness(0,0,0,page<2||page==3?4:5);b.Height=page<2||page==3?40:page==2||page==0&&!opt.Magnify?52:45;b.Padding=new Thickness(16,0,10,0);
+ var b=Box(12,Paint("#23242E"));b.Margin=new Thickness(0,0,0,page==2||page==4?5:4);b.Height=page!=2&&page!=4?40:page==2||page==0&&!opt.Magnify?52:45;b.Padding=new Thickness(16,0,10,0);
  var grid=new DockPanel();b.Child=grid;control.HorizontalAlignment=HorizontalAlignment.Right;control.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(control,Dock.Right);grid.Children.Add(control);
  var label=Label(name,14,white,true);grid.Children.Add(label);body.Children.Add(b);}
  void Choices(string name,string[] names,int selected,Action<int> action){
@@ -163,8 +163,8 @@ partial class Luna{
  panel.Children.Add(track);panel.Children.Add(number);Row(name,panel);}
  public void Rebuild(){
  tabs.Children.Clear();body.Children.Clear();Preview();
- string[] titles={"Оформление","Поведение","Ярлыки","Windows","Профили"};
- for(int j=0;j<5;j++){int n=j;var btn=Btn(titles[j],delegate{page=n;Rebuild();scroll.ScrollToTop();},page==n,121);btn.Margin=new Thickness(0,0,7,0);tabs.Children.Add(btn);}
+ string[] titles={"Оформление","Поведение","Фишки","Ярлыки","Windows","Профили"};int[] ids={0,1,5,2,3,4};
+ for(int j=0;j<6;j++){int n=ids[j];var btn=Btn(titles[j],delegate{page=n;Rebuild();scroll.ScrollToTop();},page==n,101);btn.FontSize=12.5;btn.Padding=new Thickness(4,7,4,7);btn.Margin=new Thickness(0,0,5.6,0);tabs.Children.Add(btn);}
  if(page==0){
  Choices("Панель",new[]{"Единая","Островки"},opt.Split?1:0,n=>opt.Split=n==1);
  Choices("Цвет",new[]{"Графит","Светлый","Сирень"},opt.Theme,n=>opt.Theme=n);
@@ -182,14 +182,12 @@ partial class Luna{
  Choices("Мониторы",new[]{"Все","Основной"},opt.Primary?1:0,n=>opt.Primary=n==1);
  Choices("Автоскрытие",new[]{"Выкл","По окну","Всегда"},opt.Hide,n=>opt.Hide=n);
  Choices("Анимация окон",new[]{"Затухание","Джинн","Выкл"},!opt.GenieEffect?2:opt.SoftFade?0:1,n=>{opt.GenieEffect=n!=2;opt.SoftFade=n==0;});
- Toggle("Значок подпрыгивает при запуске",opt.Bounce,n=>opt.Bounce=n);
  Toggle("Подсказки при наведении",opt.Tips,n=>opt.Tips=n);
  if(System.Windows.Forms.Screen.AllScreens.Length>1){
  Toggle("Открывать приложение на экране, где нажат значок",opt.OpenHere,n=>opt.OpenHere=n);
  Choices("Полоски приложений",new[]{"На всех","Где окно","Выкл"},!opt.Dots?2:opt.DotsHere?1:0,n=>{opt.Dots=n!=2;opt.DotsHere=n==1;});
  }else Toggle("Полоски под запущенными приложениями",opt.Dots,n=>opt.Dots=n);
  Toggle("Часы и системная панель справа",opt.Clock,n=>opt.Clock=n);
- if(opt.Clock)Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
  if(!SystemParameters.ClientAreaAnimation||!SystemParameters.MinimizeAnimation){var note=Label("Включите анимацию окон в Windows, чтобы использовать эффекты Luna.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(6,9,4,0);body.Children.Add(note);
  }}else if(page==3){
  Toggle("Скрывать панель задач Windows",opt.Replace&&!SafeMode,n=>{opt.Replace=n;if(n)LeaveSafeMode();});
@@ -202,6 +200,7 @@ partial class Luna{
  Row("Панель задач и рабочая область",Btn("Восстановить",RestoreNormal,false,136));
  var note=Label(SafeMode?"Безопасный режим: панель Windows возвращена и останется на месте, пока вы не включите её скрытие снова.":"Ctrl + Alt + Shift + L возвращает панель Windows в любой момент, даже если док не отвечает. Повторное нажатие снова включает Luna.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,6,0,0);body.Children.Add(note);
  }else if(page==4)ProfilePage();
+ else if(page==5)TrickPage();
  else{
  var add=Btn("Добавить…",delegate{var dlg=new Microsoft.Win32.OpenFileDialog{Multiselect=true,DereferenceLinks=false,Filter="Приложения и ярлыки|*.exe;*.lnk;*.url"};if(dlg.ShowDialog(this)==true)Pin(dlg.FileNames);},true,128);
  Row("Закреплено   "+pins.Count+" / "+Profile.Limit,add);
@@ -224,6 +223,18 @@ partial class Luna{
  // Reads the replaced files again, the same way as at start.
  static void Reload(){
   opt=Profile.LoadOptions();pins=Profile.LoadPins();cache.Clear();Signal("Reload");Refresh(true);if(studio!=null)studio.Rebuild();}
+ void TrickPage(){
+  Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
+  Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
+  Toggle("Колокольчик: уведомления и буфер обмена",opt.Bell,n=>{opt.Bell=n;if(n)Notices.Start();});
+  Toggle("Корзина в конце дока",opt.Bin,n=>opt.Bin=n);
+  Toggle("Язык рядом с курсором при переключении",opt.LanguageSign,n=>opt.LanguageSign=n);
+  Toggle("Значок подпрыгивает при запуске",opt.Bounce,n=>opt.Bounce=n);
+  Toggle("Скорость сети вместо значка",opt.NetSpeed,n=>opt.NetSpeed=n);
+  var city=Field(opt.City??"");city.Width=230;AutomationProperties.SetName(city,"Город для погоды");
+  city.LostKeyboardFocus+=delegate{string t=city.Text.Trim();if(t==opt.City)return;opt.City=t;Keep();Weather.Ask();};Row("Погода в календаре: город",city);
+  var note=Label("Погода берётся с open-meteo.com: туда уходит только название города. Оставьте поле пустым, и док никуда не обратится. Колесо мыши над значком меняет громкость этого приложения.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,8,0,0);body.Children.Add(note);
+ }
  void UpdateRows(){
   var line=new StackPanel{Orientation=Orientation.Horizontal};var state=Label(Update.Message,13,muted);state.Margin=new Thickness(0,0,12,0);line.Children.Add(state);
   var act=Btn(Update.Found!=null?"Обновить":"Проверить",()=>{if(Update.Found!=null)Update.Install();else Update.Check();},Update.Found!=null,112);act.IsEnabled=!Update.Busy;act.Opacity=Update.Busy?.5:1;line.Children.Add(act);

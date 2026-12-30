@@ -37,17 +37,22 @@ partial class Luna{
    volume=Glyph(VolumeGlyph(Sound.Now));
    var b=soundButton=ControlBox(volume,40,"Громкость. Колесо меняет, средняя кнопка выключает",SoundView);
    AutomationProperties.SetName(b,"Громкость");
-   b.MouseWheel+=(o,e)=>{Sound.Nudge(e.Delta>0?1:-1);Bubble();e.Handled=true;};
-   b.MouseDown+=(o,e)=>{if(e.ChangedButton==MouseButton.Middle){Sound.ToggleMute();Bubble();e.Handled=true;}};
+   b.MouseWheel+=(o,e)=>{Sound.Nudge(e.Delta>0?1:-1);Shout();e.Handled=true;};
+   b.MouseDown+=(o,e)=>{if(e.ChangedButton==MouseButton.Middle){Sound.ToggleMute();Shout();e.Handled=true;}};
    return b;
   }
   public void SoundChanged(){
    if(volume==null)return;
    string g=VolumeGlyph(Sound.Now);if(volume.Text!=g)volume.Text=g;
    if(bubble!=null&&bubble.IsOpen)bubbleText.Text=BubbleText();
+   if(owner!=null&&owner.island!=null&&owner.island.Key=="volume")Shout();
    if(soundOpen)DrawSound();
   }
   static string BubbleText(){var s=Sound.Now;return !s.Available?"Нет звука":s.Mute?"Без звука":s.Percent+" %";}
+  Luna owner;
+  void Shout(){
+   if(!opt.Island){Bubble();return;}if(open||owner==null)return;var s=Sound.Now;
+   owner.Say("volume",Symbol(VolumeGlyph(s),18,ink),s.Mute?"Без звука":"Громкость",null,s.Mute?-1:s.Volume,PlateLeft+Used/2-owner.Left);}
   // The number appears next to the icon only while the wheel is turning.
   void Bubble(){
    if(soundOpen)return;
@@ -65,7 +70,7 @@ partial class Luna{
   public Popup Panel{get{return sound;}}
   public void Click(){SoundView();}
 #endif
-  void ClosePanels(){foreach(var p in new[]{calendar,sound,player,bubble})if(p!=null&&p.IsOpen)p.IsOpen=false;}
+  void ClosePanels(){foreach(var p in new[]{calendar,sound,player,notices,bubble})if(p!=null&&p.IsOpen)p.IsOpen=false;}
   public static Border Sheet(double radius){
    var box=Box(radius,Paint(opt.Theme==1?"#F4F6FD":opt.Theme==2?"#302653":"#272834"));
    box.BorderThickness=new Thickness(1);box.BorderBrush=Paint(opt.Theme==1?"#30000000":"#60FFFFFF");return box;}
@@ -75,7 +80,7 @@ partial class Luna{
    if(outside==null){
     outside=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(60)};
     outside.Tick+=delegate{
-     var p=soundOpen?sound:calendarOpen?calendar:playerOpen?player:null;if(p==null){outside.Stop();return;}
+     var p=soundOpen?sound:calendarOpen?calendar:playerOpen?player:noticesOpen?notices:null;if(p==null){outside.Stop();return;}
      if((GetAsyncKeyState(1)&0x8000)==0&&(GetAsyncKeyState(2)&0x8000)==0)return;
      var at=System.Windows.Forms.Cursor.Position;var box=(FrameworkElement)p.Child;
      if(!Inside(box,at)&&!Inside(this,at)&&!box.IsMouseCaptureWithin)p.IsOpen=false;};
@@ -92,7 +97,7 @@ partial class Luna{
    if(soundOpen){sound.IsOpen=false;return;}
    if(JustClosed(sound))return;
    ClosePanels();
-   Sound.Update(true);
+   Sound.Update(true);Brightness.Refresh();
    if(sound!=null)closed.Remove(sound);
    sound=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=SoundSheet(),HorizontalOffset=PanelOffset};
    if(appTimer==null){appTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};appTimer.Tick+=delegate{Sound.Update(true);};}
@@ -109,7 +114,7 @@ partial class Luna{
   // Rows are rebuilt only when devices or applications appear or disappear.
   void DrawSound(){
    var s=Sound.Now;
-   string shape=s.Available+"|"+String.Join(";",s.Devices.Select(d=>d.Id+d.Name+d.Current))+"|"+String.Join(";",s.Apps.Select(a=>a.Key));
+   string shape=s.Available+"|"+String.Join(";",s.Devices.Select(d=>d.Id+d.Name+d.Current))+"|"+String.Join(";",s.Apps.Select(a=>a.Key))+"|"+String.Join(";",Brightness.Now.Select(d=>d.Device));
    if(shape==soundShape){syncing=true;foreach(var sync in syncs)sync();syncing=false;return;}
    if(soundStack.IsMouseCaptureWithin)return;
    soundShape=shape;syncs.Clear();soundStack.Children.Clear();
@@ -127,6 +132,11 @@ partial class Luna{
      AutomationProperties.SetName(b,d.Name+(d.Current?", выбрано":""));soundStack.Children.Add(b);
     }
    }
+   if(Brightness.Now.Count>0){
+    Heading("Яркость");
+    foreach(var item in Brightness.Now){string id=item.Device;Func<Brightness.Display> find=()=>Brightness.Now.FirstOrDefault(d=>d.Device==id);
+     soundStack.Children.Add(SoundRow(item.Name,new Sound.App{Name=item.Name},()=>{var d=find();return d==null?0:d.Percent;},()=>false,v=>{var d=find();if(d!=null)Brightness.Set(d,(int)Math.Round(v));},()=>{},"\uE706"));}
+   }
    if(s.Apps.Count>0){
     Heading("Приложения");
     var rows=new StackPanel();
@@ -136,16 +146,16 @@ partial class Luna{
      rows.Children.Add(SoundRow(item.Name,item,level,mute,v=>{var a=find();if(a==null)return;a.Volume=(float)(v/100);if(v>0)a.Mute=false;Sound.SetApp(key,v/100,a.Mute);},
       ()=>{var a=find();if(a==null)return;a.Mute=!a.Mute;Sound.SetApp(key,a.Volume,a.Mute);DrawSound();}));
     }
-    soundStack.Children.Add(new ScrollViewer{Content=rows,MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+    soundStack.Children.Add(new ScrollViewer{Content=rows,MaxHeight=184,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
    }
    syncing=true;foreach(var sync in syncs)sync();syncing=false;
   }
-  FrameworkElement SoundRow(string name,Sound.App app,Func<double> level,Func<bool> mute,Action<double> set,Action toggle){
+  FrameworkElement SoundRow(string name,Sound.App app,Func<double> level,Func<bool> mute,Action<double> set,Action toggle,string sign=null){
    var row=new DockPanel{Height=app==null?38:46,Margin=new Thickness(0,0,4,0)};
    FrameworkElement face;TextBlock glyph=null;
-   if(app==null||app.Image==null){glyph=Glyph("\uE767");face=glyph;}
+   if(app==null||app.Image==null){glyph=Glyph(sign??"\uE767");face=glyph;}
    else face=Tile(new[]{app.Name,app.Image,app.Image,System.IO.Path.GetFileNameWithoutExtension(app.Image)},27);
-   var button=ControlBox(face,36,name+": включить или выключить звук",toggle);button.Height=36;DockPanel.SetDock(button,Dock.Left);row.Children.Add(button);
+   var button=ControlBox(face,36,sign!=null?name:name+": включить или выключить звук",toggle);button.Height=36;DockPanel.SetDock(button,Dock.Left);row.Children.Add(button);
    var number=Label("",13,ink,true);number.Width=34;number.TextAlignment=TextAlignment.Right;DockPanel.SetDock(number,Dock.Right);row.Children.Add(number);
    var slider=new Slider{Minimum=0,Maximum=100,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,TickFrequency=1,VerticalAlignment=VerticalAlignment.Center,
     Template=SliderLook(opt.Theme==1?"#C9CFDF":"#494A5A",opt.Theme==1?"#7B5CF0":"#AC98FF")};
@@ -160,7 +170,7 @@ partial class Luna{
     bool off=mute();
     if(!slider.IsMouseCaptureWithin&&slider.Value!=level())slider.Value=level();
     number.Text=((int)slider.Value).ToString();slider.Opacity=off?.45:1;number.Opacity=off?.45:1;
-    if(glyph!=null)glyph.Text=app==null?VolumeGlyph(Sound.Now):off?"\uE74F":"\uE767";else face.Opacity=off?.35:1;});
+    if(sign!=null)return;if(glyph!=null)glyph.Text=app==null?VolumeGlyph(Sound.Now):off?"\uE74F":"\uE767";else face.Opacity=off?.35:1;});
    return row;
   }
  }

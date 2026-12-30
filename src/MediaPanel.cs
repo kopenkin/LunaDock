@@ -23,7 +23,7 @@ partial class Luna{
    var line=Box(1,Paint(opt.Theme==1?"#45000000":"#50FFFFFF"));line.Width=1;line.Height=28;line.Margin=new Thickness(6,0,6,0);mediaBox.Children.Add(line);
    return mediaBox;
   }
-  void Paste(Border box,double note){
+  public static void Paste(Border box,double note){
    var art=Media.Now.Art;
    if(art!=null){box.Background=new ImageBrush(art){Stretch=Stretch.UniformToFill};box.Child=null;return;}
    box.Background=Fade("#8E78F2","#5A43C4");var g=Label("\uE8D6",note,"#FFFFFF");g.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");g.HorizontalAlignment=HorizontalAlignment.Center;box.Child=g;
@@ -40,7 +40,7 @@ partial class Luna{
    if(playerOpen){if(!s.Active)player.IsOpen=false;else if(playerSync!=null)playerSync();}
    return resized;
   }
-  void PlayerView(){
+  public void PlayerView(){
    if(playerOpen){player.IsOpen=false;return;}
    if(JustClosed(player))return;ClosePanels();
    if(player!=null)closed.Remove(player);

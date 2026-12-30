@@ -50,7 +50,7 @@ partial class Luna{
     catch(Exception ex){message=ex is InvalidDataException?ex.Message:"Не удалось обновить";Log.Write("update: "+ex.GetType().Name);}
     Busy=false;Tell(message);});
   }
-  static byte[] Download(string url){
+  public static byte[] Download(string url){
    ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
    var request=(HttpWebRequest)WebRequest.Create(url);request.UserAgent="LunaDock";request.Timeout=20000;request.ReadWriteTimeout=20000;
    using(var response=request.GetResponse())using(var from=response.GetResponseStream())using(var to=new MemoryStream()){
