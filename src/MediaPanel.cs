@@ -11,6 +11,7 @@ partial class Luna{
  partial class Status{
   const double mediaWidth=95;
   StackPanel mediaBox;Border cover;TextBlock playGlyph;Popup player;bool playerOpen;DispatcherTimer playerTimer;Action playerSync;
+  double aim;public double PlateWidth{get{return plate==null?Used:plate.Width;}}
   bool MediaShown{get{return opt.Media&&Media.Now.Visible;}}
   public double Used{get{return width+(MediaShown?mediaWidth:0);}}
   public double PlateLeft{get{return Left+Width-8-Used;}}
@@ -29,26 +30,32 @@ partial class Luna{
    box.Background=Fade("#8E78F2","#5A43C4");var g=Label("\uE8D6",note,"#FFFFFF");g.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");g.HorizontalAlignment=HorizontalAlignment.Center;box.Child=g;
   }
   // A pause that lasts long enough hides the player.
-  public bool MediaStale{get{return mediaBox!=null&&(mediaBox.Visibility==Visibility.Visible)!=MediaShown;}}
+  public bool MediaStale{get{return mediaBox!=null&&aim!=Used;}}
   // Returns true when the block became wider or narrower.
   public bool MediaChanged(){
    if(mediaBox==null)return false;
    bool shown=MediaShown;var s=Media.Now;
-   var want=shown?Visibility.Visible:Visibility.Collapsed;bool resized=mediaBox.Visibility!=want||plate.Width!=Used;
-   if(snow!=null&&plate.Width!=Used)snow.Width=Math.Max(10,snow.Width+Used-plate.Width);
-   mediaBox.Visibility=want;plate.Width=Used;
+   bool resized=aim!=Used;
+   if(resized){
+    // The block grows from its right edge. The buttons appear while it opens and go before it closes.
+    double from=plate.Width,to=aim=Used;var box=mediaBox;var body=plate;var cap=snow;double snowFrom=cap==null?0:cap.Width;
+    if(shown){box.Visibility=Visibility.Visible;box.Opacity=0;}
+    Run(300,p=>{
+     if(plate!=body||aim!=to)return;double q=Soft(p);body.Width=from+(to-from)*q;if(cap!=null)cap.Width=Math.Max(10,snowFrom+(to-from)*q);
+     box.Opacity=shown?Math.Max(0,p*1.6-.6):Math.Max(0,1-p*2.5);if(owner!=null)owner.UpdateGlass();
+    },()=>{if(plate==body&&aim==to&&!shown)box.Visibility=Visibility.Collapsed;});
+   }
    if(shown){Paste(cover,16);string g=s.Playing?"\uE769":"\uE768";if(playGlyph.Text!=g)playGlyph.Text=g;}
-   if(playerOpen){if(!s.Active)player.IsOpen=false;else if(playerSync!=null)playerSync();}
+   if(playerOpen){if(!s.Active)Conceal(player);else if(playerSync!=null)playerSync();}
    return resized;
   }
   public void PlayerView(){
-   if(playerOpen){player.IsOpen=false;return;}
-   if(JustClosed(player))return;ClosePanels();
-   if(player!=null)closed.Remove(player);
-   player=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=PlayerSheet(),HorizontalOffset=PanelOffset};
+   if(playerOpen){Conceal(player);return;}
+   ClosePanels();
+   player=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=PlayerSheet(),HorizontalOffset=PanelOffset};
    if(playerTimer==null){playerTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};playerTimer.Tick+=delegate{if(playerSync!=null)playerSync();};}
-   var mine=player;player.Closed+=delegate{closed[mine]=DateTime.UtcNow;playerOpen=false;playerTimer.Stop();Media.Follow(false);playerSync=null;};
-   playerOpen=true;player.IsOpen=true;playerTimer.Start();Media.Follow(true);CloseOutside();
+   player.Closed+=delegate{playerOpen=false;playerTimer.Stop();Media.Follow(false);playerSync=null;};
+   playerOpen=true;Reveal(player);playerTimer.Start();Media.Follow(true);CloseOutside();
   }
   static string Clock(double s){var t=TimeSpan.FromSeconds(Math.Max(0,s));return t.TotalHours>=1?t.ToString(@"h\:mm\:ss"):t.ToString(@"m\:ss");}
   public Border PlayerSheet(){

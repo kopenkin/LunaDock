@@ -39,7 +39,7 @@ partial class Luna{
 
  readonly Dictionary<string[],string> marked=new Dictionary<string[],string>();
  static void Shape(Border dot,string color){
-  dot.Background=Paint(color);if(opt.Mark!=2){dot.Effect=null;return;}
+  Tone(b=>dot.Background=b,dot.Background,color,200);if(opt.Mark!=2){dot.Effect=null;return;}
   var glow=Shadow(9,0,1);glow.Color=Parse(color,"#FFFFFF");dot.Effect=glow;}
  // A grey accent would look like a dimmed strip, so the usual colour of Luna takes its place.
  static string FrontColor{get{var c=Parse(Accent,"#AC98FF");return Math.Max(c.R,Math.Max(c.G,c.B))-Math.Min(c.R,Math.Min(c.G,c.B))<28?(opt.Theme==1?"#7B5CF0":"#AC98FF"):Accent;}}

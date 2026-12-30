@@ -31,7 +31,6 @@ partial class Luna{
   DispatcherTimer bubbleTimer,outside,appTimer;
   StackPanel soundStack;string soundShape="";bool syncing;
   readonly List<Action> syncs=new List<Action>();
-  static readonly Dictionary<Popup,DateTime> closed=new Dictionary<Popup,DateTime>();
 
   Border VolumeButton(){
    volume=Glyph(VolumeGlyph(Sound.Now));
@@ -70,7 +69,8 @@ partial class Luna{
   public Popup Panel{get{return sound;}}
   public void Click(){SoundView();}
 #endif
-  void ClosePanels(){foreach(var p in new[]{calendar,sound,player,notices,bubble})if(p!=null&&p.IsOpen)p.IsOpen=false;}
+  void ClosePanels(){foreach(var p in new[]{calendar,sound,player,notices,bubble})if(p==bubble){if(p!=null)p.IsOpen=false;}else Conceal(p);}
+  public void Dismiss(){ClosePanels();}
   public static Border Sheet(double radius){
    var box=Box(radius,Paint(Back("#F4F6FD","#302653","#272834")));
    box.BorderThickness=new Thickness(1);box.BorderBrush=Paint(opt.Theme==1?"#30000000":"#60FFFFFF");return box;}
@@ -78,32 +78,27 @@ partial class Luna{
   // The dock never takes the focus, so it has to notice clicks in other programs itself.
   void CloseOutside(){
    if(outside==null){
-    outside=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(60)};
+    outside=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(30)};
     outside.Tick+=delegate{
      var p=soundOpen?sound:calendarOpen?calendar:playerOpen?player:noticesOpen?notices:null;if(p==null){outside.Stop();return;}
-     if((GetAsyncKeyState(1)&0x8000)==0&&(GetAsyncKeyState(2)&0x8000)==0)return;
+     if(!Pressed())return;
      var at=System.Windows.Forms.Cursor.Position;var box=(FrameworkElement)p.Child;
-     if(!Inside(box,at)&&!Inside(this,at)&&!box.IsMouseCaptureWithin)p.IsOpen=false;};
+     if(!Inside(box,at)&&!Inside(this,at)&&!box.IsMouseCaptureWithin)Conceal(p);};
    }
-   outside.Start();
+   Pressed();   outside.Start();
   }
   public static bool Inside(FrameworkElement e,System.Drawing.Point at){
    if(PresentationSource.FromVisual(e)==null)return false;
    var p=e.PointFromScreen(new Point(at.X,at.Y));return p.X>=0&&p.Y>=0&&p.X<=e.ActualWidth&&p.Y<=e.ActualHeight;}
-  // The click that closes a panel must not open it again.
-  static bool JustClosed(Popup p){DateTime t;return p!=null&&closed.TryGetValue(p,out t)&&(DateTime.UtcNow-t).TotalMilliseconds<250;}
 
   void SoundView(){
-   if(soundOpen){sound.IsOpen=false;return;}
-   if(JustClosed(sound))return;
+   if(soundOpen){Conceal(sound);return;}
    ClosePanels();
    Sound.Update(true);Brightness.Refresh();
-   if(sound!=null)closed.Remove(sound);
-   sound=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=SoundSheet(),HorizontalOffset=PanelOffset};
+   sound=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=SoundSheet(),HorizontalOffset=PanelOffset};
    if(appTimer==null){appTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};appTimer.Tick+=delegate{Sound.Update(true);};}
-   var mine=sound;
-   sound.Closed+=delegate{closed[mine]=DateTime.UtcNow;soundOpen=false;appTimer.Stop();Sound.Update(false);syncs.Clear();};
-   soundOpen=true;sound.IsOpen=true;appTimer.Start();CloseOutside();
+   sound.Closed+=delegate{soundOpen=false;appTimer.Stop();Sound.Update(false);syncs.Clear();};
+   soundOpen=true;Reveal(sound);appTimer.Start();CloseOutside();
   }
   public Border SoundSheet(){
    var box=Sheet(19);box.Width=326;box.Padding=new Thickness(14,12,14,14);
@@ -118,7 +113,7 @@ partial class Luna{
    if(shape==soundShape){syncing=true;foreach(var sync in syncs)sync();syncing=false;return;}
    if(soundStack.IsMouseCaptureWithin)return;
    soundShape=shape;syncs.Clear();soundStack.Children.Clear();
-   var head=new DockPanel();var gear=ControlBox(Glyph("\uE713"),34,"Параметры звука Windows",()=>{if(sound!=null)sound.IsOpen=false;Open("ms-settings:sound");});gear.Height=32;
+   var head=new DockPanel();var gear=ControlBox(Glyph("\uE713"),34,"Параметры звука Windows",()=>{Conceal(sound);Open("ms-settings:sound");});gear.Height=32;
    DockPanel.SetDock(gear,Dock.Right);head.Children.Add(gear);var title=Label("Звук",16,ink,true);title.Margin=new Thickness(4,0,0,0);head.Children.Add(title);soundStack.Children.Add(head);
    if(!s.Available){var none=Label("Устройство вывода не найдено",13,secondary);none.Margin=new Thickness(4,10,0,6);soundStack.Children.Add(none);}
    else soundStack.Children.Add(SoundRow("Общая громкость",null,()=>Sound.Now.Percent,()=>Sound.Now.Mute,v=>Sound.SetVolume(v/100),Sound.ToggleMute));

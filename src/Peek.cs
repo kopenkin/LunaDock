@@ -56,11 +56,17 @@ partial class Luna{
    Title="Luna Dock · Окна";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;ShowActivated=false;Topmost=true;
    Background=Paint(Back("#E7EBF4","#352B56","#242630"));Content=canvas;
    Arrange();Fill();
-   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
+   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);if(Moves){SetLong(Own,-20,GetLong(Own,-20)|0x80000);Alpha(0);}};
    timer.Tick+=delegate{if(IsMouseOver||owner.hover!=null)missed=0;else if(++missed>=3)owner.ClosePeek();};
    MouseWheel+=(o,e)=>{Scroll(e.Delta>0?-1:1);e.Handled=true;};
    Closed+=delegate{timer.Stop();foreach(var c in cards)Free(c);cards.Clear();};
   }
+  double rest;bool going;IntPtr Own{get{return new WindowInteropHelper(this).Handle;}}
+  void Alpha(double a){SetLayeredWindowAttributes(Own,0,(byte)Math.Round(255*Math.Max(0,Math.Min(1,a))),2);}
+  // Windows blends the pictures of the other windows together with the panel.
+  public void Appear(){rest=Top;double way=owner.reverse?-9:9;Run(190,p=>{if(going)return;double q=Soft(p);Alpha(q);if(!owner.vertical)Top=rest+way*(1-q);});}
+  public void Leave(){
+   if(going)return;going=true;timer.Stop();IsHitTestVisible=false;if(Own==IntPtr.Zero){Close();return;}Run(120,p=>Alpha(1-p),Close);}
   int AllRows{get{return (sources.Count+columns-1)/columns;}}
   void Arrange(){
    var area=owner.screen.Bounds;
@@ -71,7 +77,7 @@ partial class Luna{
    double x=point.X/dpi,y=point.Y/dpi,gap=owner.icon/2+16;
    double l=owner.vertical?(owner.reverse?x+gap:x-gap-Width):x-Width/2;
    double t=owner.vertical?y-Height/2:(owner.reverse?y+gap:y-gap-Height);
-   Left=Math.Max(area.Left/dpi+4,Math.Min(l,area.Right/dpi-Width-4));Top=Math.Max(area.Top/dpi+4,Math.Min(t,area.Bottom/dpi-Height-4));
+   Left=Math.Max(area.Left/dpi+4,Math.Min(l,area.Right/dpi-Width-4));Top=rest=Math.Max(area.Top/dpi+4,Math.Min(t,area.Bottom/dpi-Height-4));
   }
   static void Free(Card c){if(c.thumb!=IntPtr.Zero)DwmUnregisterThumbnail(c.thumb);c.thumb=IntPtr.Zero;}
   // Keeps the cards of windows that are still shown.

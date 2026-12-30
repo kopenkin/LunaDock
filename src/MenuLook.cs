@@ -9,10 +9,12 @@ partial class Luna{
  const string Xaml="xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
  static ResourceDictionary MenuLook(){
   bool light=opt.Theme==1;string back=Back("#F7F8FD","#302653","#272834"),ink=light?"#20263B":"#F5F5FC",hover=light?"#16000000":"#24FFFFFF",line=light?"#22000000":"#2EFFFFFF";
+  string time=Time(190).ToString(@"hh\:mm\:ss\.fff"),ease="<DoubleAnimation.EasingFunction><CubicEase EasingMode='EaseOut'/></DoubleAnimation.EasingFunction></DoubleAnimation>";
+  string enter=!Moves?"":"<ControlTemplate.Triggers><EventTrigger RoutedEvent='FrameworkElement.Loaded'><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Sheet' Storyboard.TargetProperty='Opacity' From='0' Duration='"+time+"'>"+ease+"<DoubleAnimation Storyboard.TargetName='Sheet' Storyboard.TargetProperty='RenderTransform.ScaleX' From='.92' Duration='"+time+"'>"+ease+"<DoubleAnimation Storyboard.TargetName='Sheet' Storyboard.TargetProperty='RenderTransform.ScaleY' From='.92' Duration='"+time+"'>"+ease+"</Storyboard></BeginStoryboard></EventTrigger></ControlTemplate.Triggers>";
   return (ResourceDictionary)XamlReader.Parse(@"<ResourceDictionary "+Xaml+@">
  <Style TargetType='ContextMenu'><Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='HasDropShadow' Value='False'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>
-  <Border Margin='8' Padding='6' CornerRadius='13' Background='"+back+@"' BorderBrush='"+line+@"' BorderThickness='1'><Border.Effect><DropShadowEffect BlurRadius='9' ShadowDepth='2' Opacity='.35' Direction='270'/></Border.Effect>
-   <ScrollViewer VerticalScrollBarVisibility='Auto'><StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/></ScrollViewer></Border></ControlTemplate></Setter.Value></Setter></Style>
+  <Border x:Name='Sheet' Margin='8' Padding='6' CornerRadius='13' RenderTransformOrigin='.5,1' Background='"+back+@"' BorderBrush='"+line+@"' BorderThickness='1'><Border.Effect><DropShadowEffect BlurRadius='9' ShadowDepth='2' Opacity='.35' Direction='270'/></Border.Effect><Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+   <ScrollViewer VerticalScrollBarVisibility='Auto'><StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/></ScrollViewer></Border>"+enter+@"</ControlTemplate></Setter.Value></Setter></Style>
  <Style TargetType='MenuItem'><Setter Property='Foreground' Value='"+ink+@"'/><Setter Property='FontSize' Value='13'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='MenuItem'>
   <Border x:Name='B' CornerRadius='8' Background='Transparent' Padding='8,7,16,7'><StackPanel Orientation='Horizontal'>
    <TextBlock Text='{TemplateBinding InputGestureText}' Width='24' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' FontSize='14' Opacity='.8' VerticalAlignment='Center'/>

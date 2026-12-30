@@ -61,7 +61,7 @@ partial class Luna{
   int want=opt.Auto==1?(WindowsLight()?1:0):opt.Auto==2?(Light(Tint)>.6?1:0):opt.Theme;if(want==opt.Theme)return false;opt.Theme=want;return true;}
 
  static double Pace{get{return new[]{.6,1,1.8,60}[Math.Max(0,Math.Min(3,opt.Speed))];}}
- static TimeSpan Time(double ms){return TimeSpan.FromMilliseconds(Math.Max(1,ms/Pace));}
+ static TimeSpan Time(double ms){Keep(ms/Pace);return TimeSpan.FromMilliseconds(Math.Max(1,ms/Pace));}
 
  // ---- ready styles. They change the look only: size, place and behaviour stay.
  sealed class Ready{public string Name;public Action<Options> Apply;}

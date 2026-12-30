@@ -10,7 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|motion|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -30,6 +30,7 @@ class Checks{
    if(args[0]=="update")Luna.UpdateChecks(args.Contains("--online"));
    if(args[0]=="fresh")Luna.FreshChecks();
    if(args[0]=="looks")Luna.LookChecks();
+   if(args[0]=="motion")Luna.MotionChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
   }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
@@ -218,8 +219,8 @@ partial class Luna{
   bar.status.Click();var panel=bar.status.Panel;var body=(FrameworkElement)panel.Child;body.Opacity=0;Wait(350);
   var tl=body.PointToScreen(new Point(0,0));double foot=tl.Y+body.ActualHeight*bar.scale,plate=(bar.status.Top+8)*bar.scale;var area=bar.screen.Bounds;
   Checks.Is(panel.IsOpen&&foot<=plate+1&&foot>plate-40&&tl.X>=area.Left&&tl.X+body.ActualWidth*bar.scale<=area.Right&&tl.Y>=area.Top,"panel opens above the clock, gap "+(plate-foot).ToString("0")+" px, right margin "+(area.Right-tl.X-body.ActualWidth*bar.scale).ToString("0")+" px");
-  panel.IsOpen=false;bar.status.Click();Checks.Is(!bar.status.Panel.IsOpen,"the click that closes the panel does not open it again");
-  Wait(320);bar.status.Click();Checks.Is(bar.status.Panel.IsOpen,"the next click opens it");bar.status.Click();Checks.Is(!bar.status.Panel.IsOpen,"and one more closes it");Wait(200);
+  bar.status.Click();bar.status.Click();Wait(260);Checks.Is(!bar.status.Panel.IsOpen,"a double click on an open panel closes it once");
+  bar.status.Click();Checks.Is(bar.status.Panel.IsOpen,"the next click opens it");bar.status.Click();Wait(260);Checks.Is(!bar.status.Panel.IsOpen,"and one more closes it");Wait(200);
   raised=0;Sound.Update(false);Wait(1500);
   Checks.Is(raised<=3,"nothing polls the sound while the panel is closed ("+raised+" events in 1.5 s)");
   bar.retired=true;bar.Close();
@@ -275,13 +276,13 @@ partial class Luna{
   IntoGroup(two,g);Wait(100);g=pins[4];IntoGroup(three,g);Wait(400);g=pins[4];
   Checks.Is(pins.Count==count-2&&Inside(g).SequenceEqual(new[]{one,two,three})&&bar.buttons.Count==pins.Count+PinOffset,"two more icons move inside");
   Checks.Is(Pinned(NameFor(two)),"an application in a folder gets no second icon");
-  running[NameFor(two)]=new IntPtr(1);opt.Dots=true;bar.Check();Checks.Is(bar.dots[bar.items.IndexOf(g)].Opacity==1,"the strip of the folder shows a running application inside");running.Clear();
+  running[NameFor(two)]=new IntPtr(1);opt.Dots=true;bar.Check();Wait(260);Checks.Is(bar.dots[bar.items.IndexOf(g)].Opacity==1,"the strip of the folder shows a running application inside");running.Clear();
   var again=Profile.LoadPins();var saved=again[4];
   Checks.Is(again.Count==count-2&&IsGroup(saved)&&Inside(saved).Select(p=>p[0]).SequenceEqual(new[]{one[0],two[0],three[0]}),"the folder is there after a restart");
   Save(bar.FolderSheet(saved),"folder.png");pins=again;Refresh();Wait(100);
   var tile=bar.buttons[bar.items.IndexOf(saved)];bar.OpenFolder(saved,tile);var body=(FrameworkElement)bar.folder.Child;body.Opacity=0;Wait(300);
   var c=body.PointToScreen(new Point(body.ActualWidth/2,body.ActualHeight));var m=tile.PointToScreen(new Point(tile.ActualWidth/2,0));
-  Checks.Is(Math.Abs(c.X-m.X)<3&&c.Y<m.Y&&m.Y-c.Y<60,"it opens centred above its icon, gap "+(m.Y-c.Y).ToString("0")+" px");bar.CloseFolder();Wait(100);Checks.Is(bar.folder==null,"and closes");
+  Checks.Is(Math.Abs(c.X-m.X)<3&&c.Y<m.Y&&m.Y-c.Y<60,"it opens centred above its icon, gap "+(m.Y-c.Y).ToString("0")+" px");bar.CloseFolder();Wait(260);Checks.Is(bar.folder==null,"and closes");
   bar.Menu(pins[2]);bar.popup.Opacity=0;Wait(250);
   {var look=(FrameworkElement)System.Windows.Media.VisualTreeHelper.GetChild(bar.popup,0);bar.popup.Opacity=1;var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.popup.ActualWidth,(int)bar.popup.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(look);
    var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+"menu.png"))png.Save(f);}
@@ -344,6 +345,7 @@ partial class Luna{
   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+name))png.Save(f);}
  static void Dress(Luna bar){FollowTheme();bar.ClearTiles();bar.SetItems(AllItems());bar.Place();Wait(60);}
  public static void LookChecks(){
+  still=true;
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.DotsHere=false;opt.Media=false;opt.Bell=true;OwnIcons.Forget();pins=Profile.LoadPins();
   // Nothing changes by itself: the look of 3.2 stays.
   var plain=new Options();Checks.Is(plain.Auto==0&&plain.Accent==0&&plain.Tiles==0&&plain.Mark==0&&plain.Snow==0&&plain.Speed==1&&!plain.ActiveAccent&&!plain.Labels,"every new setting is off until chosen");
@@ -395,6 +397,56 @@ partial class Luna{
 
   opt.Speed=3;var q=new Spring{x=100};q.Step(0,37*Pace,.006,.3);Checks.Is(q.x==0&&Time(300).TotalMilliseconds<6,"without animation everything is in place at once");opt.Speed=0;Checks.Is(Time(300).TotalMilliseconds==500,"calm speed is slower");opt.Speed=1;Checks.Is(Time(300).TotalMilliseconds==300,"usual speed is unchanged");
   bar.retired=true;bar.Close();
+ }
+ public static void MotionChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.Speed=1;opt.Magnify=false;opt.Media=true;opt.Split=false;pins=Profile.LoadPins();
+  Checks.Is(Moves,"animations are on in Windows");
+  // Frames come with the refresh of the screen, the movement ends exactly at its goal.
+  var ticks=new List<long>();double last=-1,least=0;bool ended=false;Run(400,p=>{ticks.Add(Stopwatch.GetTimestamp());least=Math.Min(least,p-last);last=p;},()=>ended=true);Wait(650);Checks.Is(ended&&last==1&&least>=0&&moving==0,"it only goes forward, ends at the goal and stops");
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(60);
+  Checks.Is(bar.status.IsVisible&&bar.status.Shift>0,"the right block slides in");Wait(450);Checks.Is(bar.status.Shift==0&&moving==0,"and comes to rest");
+  // Real cadence, with the windows of the dock on screen. Printed for each kind of movement.
+  Action<string,Action> cadence=(name,act)=>{var at=new List<long>();EventHandler eye=(o,e)=>{if(metronome!=null||bars.Any(b=>b.frames!=null))at.Add(Stopwatch.GetTimestamp());};act();long began=Stopwatch.GetTimestamp();System.Windows.Media.CompositionTarget.Rendering+=eye;Wait(360);System.Windows.Media.CompositionTarget.Rendering-=eye;
+   if(at.Count<3){Checks.Is(false,name+": no frames");return;}var g=at.Zip(at.Skip(1),(x,y)=>(y-x)*1000.0/Stopwatch.Frequency).ToList();int slow=g.IndexOf(g.Max());var o2=g.OrderBy(x=>x).ToList();
+   Checks.Is(o2[o2.Count/2]<8&&o2[(int)(o2.Count*.9)]<13,name+": "+at.Count+" frames, median "+o2[o2.Count/2].ToString("0.0")+" ms, 90% "+o2[(int)(o2.Count*.9)].ToString("0.0")+" ms, longest "+g.Max().ToString("0.0")+" ms at "+((at[slow]-began)*1000/Stopwatch.Frequency)+" ms");};
+  cadence("sound panel opens",()=>bar.status.Click());cadence("sound panel closes",()=>bar.status.Click());
+  cadence("opens again",()=>bar.status.Click());bar.status.Click();Wait(300);
+  cadence("style changes",()=>{opt.Theme=1;var f=bar.Before();bar.ClearTiles();bar.SetItems(AllItems());bar.Place();bar.After(f);});opt.Theme=0;bar.ClearTiles();bar.SetItems(AllItems());bar.Place();Wait(400);
+  cadence("right block slides",()=>{bar.full=true;bar.UpdateStatus();});bar.full=false;bar.UpdateStatus();Wait(400);
+
+  // Panels
+  bar.status.Click();var panel=bar.status.Panel;var body=Inner(panel);double before=((FrameworkElement)panel.Child).PointToScreen(new Point(0,0)).X;Wait(45);double early=body.Opacity,small=((System.Windows.Media.ScaleTransform)body.RenderTransform).ScaleX;Wait(320);
+  Checks.Is(early<1&&small<1&&small>=.9&&body.Opacity==1&&((System.Windows.Media.ScaleTransform)body.RenderTransform).ScaleX==1,"a panel grows and appears ("+early.ToString("0.00")+", "+small.ToString("0.00")+")");
+  Sound.Now=new Sound.State{Available=true,Volume=.5f};bar.status.SoundChanged();Wait(120);Checks.Is(Math.Abs(((FrameworkElement)panel.Child).PointToScreen(new Point(0,0)).X-before)<1&&Math.Abs(before+(326+16)*bar.scale-bar.screen.Bounds.Right)<1.5,"its place does not depend on the movement or on new contents");
+  bar.status.Click();Checks.Is(panel.IsOpen,"it does not vanish at once");Wait(60);double fading=body.Opacity;Checks.Is(fading<1&&fading>0,"it fades");Wait(220);Checks.Is(!panel.IsOpen&&leaving.Count==0,"and is closed");
+  bar.status.Click();Wait(300);foreach(var b in bars)b.status.Dismiss();Wait(260);Checks.Is(!bar.status.Panel.IsOpen,"another program in front closes it");
+
+  // An icon that comes and one that goes
+  var extra=new[]{"Test",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};int kids=bar.canvas.Children.Count;var more=AllItems();more.Add(extra);bar.SetItems(more);var fresh=bar.buttons.Last();Wait(50);var size=(System.Windows.Media.ScaleTransform)fresh.Tag;
+  Checks.Is(fresh.Opacity<1&&size.ScaleX<1,"a new icon grows in");Wait(420);Checks.Is(fresh.Opacity==1&&size.ScaleX==1,"to its full size");
+  bar.SetItems(AllItems());Wait(50);Checks.Is(bar.canvas.Children.Contains(fresh)&&fresh.Opacity>0&&fresh.Opacity<1,"a closed one fades where it stood");Wait(420);Checks.Is(bar.canvas.Children.Count==kids,"and nothing of it is left");
+
+  // Hover and press
+  var tile=bar.buttons[4];var grip=(System.Windows.Media.ScaleTransform)tile.Tag;Lift(tile,1.07,170);Wait(260);Checks.Is(Math.Abs(grip.ScaleX-1.07)<.001,"the icon under the pointer rises");Lift(tile,.88,80);Wait(30);double mid=grip.ScaleX;Wait(120);Checks.Is(mid<1.07&&mid>.88&&Math.Abs(grip.ScaleX-.88)<.001,"and gives way when pressed");Lift(tile,1,200);Wait(260);
+
+  // Dragging: icon 3 is carried over two neighbours
+  var item=bar.items[3];tile=bar.buttons[3];var next=bar.buttons[4];double home=System.Windows.Controls.Canvas.GetLeft(next);bar.grab=item;bar.dragging=true;bar.Pull(item,new Vector(bar.step*2.1,-12));Wait(40);double part=home-System.Windows.Controls.Canvas.GetLeft(next);Wait(420);double full=home-System.Windows.Controls.Canvas.GetLeft(next);
+  Checks.Is(part>0&&part<bar.step&&Math.Abs(full-bar.step)<.5,"neighbours move aside while an icon is carried ("+part.ToString("0")+" of "+full.ToString("0")+" px)");Checks.Is(bar.room[5]!=0&&bar.room[6]==0,"only those on the way");
+  bar.Release(item,tile);bar.grab=null;bar.dragging=false;double let=System.Windows.Controls.Canvas.GetLeft(tile),want=bar.Base(3)+bar.step*2.1-tile.Width/2;Checks.Is(Math.Abs(let-want)<4,"the icon starts from the hand, "+(let-want).ToString("0.0")+" px off");Wait(600);
+  Checks.Is(Math.Abs(System.Windows.Controls.Canvas.GetLeft(tile)+tile.Width/2-bar.Base(3))<.5&&Math.Abs(System.Windows.Controls.Canvas.GetLeft(next)-home)<.5,"and everybody glides home");
+  Wait(150);Checks.Is(bar.frames==null&&moving==0&&metronome==null,"nothing runs after that");
+
+  // Right block: auto-hide and the player
+  opt.Hide=2;bar.Wake();bar.Check();Wait(70);double way=bar.status.Shift;bool seen=bar.status.IsVisible;Wait(500);Checks.Is(seen&&way>0&&!bar.status.IsVisible,"the block slides away with the dock ("+way.ToString("0")+" px on the way)");opt.Hide=0;bar.Wake();bar.Check();Wait(500);Checks.Is(bar.status.IsVisible&&bar.status.Shift==0&&bar.slide.x==0,"and returns");
+  double narrow=bar.status.PlateWidth;Media.Now=new Media.State{Active=true,Playing=true,Title="x",Artist="",App=""};bar.status.MediaChanged();Wait(70);double half=bar.status.PlateWidth;Wait(420);Checks.Is(half>narrow&&half<bar.status.PlateWidth&&bar.status.PlateWidth==narrow+95,"the block widens smoothly for the player ("+narrow+", "+half.ToString("0")+", "+bar.status.PlateWidth+")");
+  Media.Now=new Media.State();bar.status.MediaChanged();Wait(60);bar.Place();Wait(450);Checks.Is(bar.status.PlateWidth==narrow,"and narrows again, even when the dock is laid out meanwhile");
+
+  // Change of style
+  opt.Theme=1;var photo=bar.Before();bar.ClearTiles();bar.SetItems(AllItems());bar.Place();bar.After(photo);Wait(60);Checks.Is(photo!=null&&bar.veil.Children.Count==1&&bar.canvas.Opacity<1,"styles melt into each other");Wait(420);Checks.Is(bar.veil.Children.Count==0&&bar.canvas.Opacity==1,"the old picture is gone");opt.Theme=0;
+
+  // Quick and off
+  opt.Speed=3;bar.ClearTiles();bar.SetItems(AllItems());bar.Place();bar.status.Click();Checks.Is(bar.status.Panel.IsOpen&&Inner(bar.status.Panel).Opacity==1,"without animation a panel is there at once");bar.status.Click();Checks.Is(!bar.status.Panel.IsOpen,"and gone at once");opt.Speed=1;
+  Wait(200);Checks.Is(moving==0&&leaving.Count==0&&metronome==null,"no movement is left running");bar.retired=true;bar.Close();
  }
  public static void FreshChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Island=opt.Bell=opt.Bin=opt.LanguageSign=true;pins=Profile.LoadPins();
@@ -481,7 +533,7 @@ partial class Luna{
    for(int i=1;i<4;i++)ghosts.Add(open("off "+i));Wait(1300);
    var three=all();Checks.Is(three.Count==3,"three windows found");
    var tile=bar.buttons[bar.items.IndexOf(pin)];bar.hover=pin;
-   var peek=bar.peek=new Peek(bar,tile,name,three);peek.Show();peek.DrawThumbs();peek.Reveal();Wait(250);
+   var peek=bar.peek=new Peek(bar,tile,name,three);peek.Show();peek.DrawThumbs();peek.Appear();peek.Reveal();Wait(250);
    Checks.Is(peek.Count==3,"three live thumbnails");double wide=peek.Width;
    using(var shot=new System.Drawing.Bitmap((int)(peek.Width*bar.scale),(int)(peek.Height*bar.scale)))using(var g=System.Drawing.Graphics.FromImage(shot)){
     g.CopyFromScreen((int)(peek.Left*bar.scale),(int)(peek.Top*bar.scale),0,0,shot.Size);shot.Save(Paths.Data+"peek.png");}
@@ -510,8 +562,8 @@ partial class Luna{
    Checks.Is(others.Count==1&&bar.dots.Where(d=>d!=dot).All(d=>d.Background.ToString()==normal),"other strips do not");
    Wait(2600);Checks.Is(dot.Background.ToString()!=normal&&dot.Opacity==1,"blinking is over, the colour stays");
    bar.SetItems(AllItems());Place(bar);Checks.Is(dot.Background.ToString()!=normal,"and survives a redraw of the dock");
-   WindowChanged(IntPtr.Zero,3,flash,0,0,0,0);Checks.Is(dot.Background.ToString()==normal&&attention.Count==0,"opening the window returns the usual colour");
-   Called(flash);Checks.Is(dot.Background.ToString()!=normal,"a new request is shown again");
+   WindowChanged(IntPtr.Zero,3,flash,0,0,0,0);Wait(260);Checks.Is(dot.Background.ToString()==normal&&attention.Count==0,"opening the window returns the usual colour");
+   Called(flash);Wait(260);Checks.Is(dot.Background.ToString()!=normal,"a new request is shown again");
    ghosts.Last().Kill();Wait(500);Checks.Is(attention.Count==0&&dot.Opacity==0,"closing the window removes the strip");
   }finally{foreach(var g in ghosts)try{g.Kill();}catch{}Unlisten();bar.retired=true;bar.Close();}
  }

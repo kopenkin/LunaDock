@@ -73,15 +73,16 @@ partial class Luna{
  if(pins.Contains(p)||Profile.Groups.Values.Any(g=>g.Contains(p)))Launch(p);
  }
  void ClosePeek(){
- hoverTimer.Stop();if(peek!=null){peek.Close();peek=null;}
+ hoverTimer.Stop();if(peek!=null){var old=peek;peek=null;old.Leave();}
  }
  void Bind(FrameworkElement tile,string[] item){
  BindDrop(tile,item);tile.MouseWheel+=(o,e)=>{e.Handled=true;TileWheel(item,tile,e.Delta>0?1:-1);};
  tile.MouseEnter+=delegate{
  if(grab!=null||menu||folder!=null||!opt.Previews)return;
- ClosePeek();hover=item;
- if(windows.ContainsKey(NameFor(item))){tile.ToolTip=null;hoverTimer.Start();}
- else if(opt.Tips)tile.ToolTip=item[0];};
+ hover=item;string name=NameFor(item);
+ // From one open program to the next the thumbnails follow almost at once.
+ if(windows.ContainsKey(name)){tile.ToolTip=null;hoverTimer.Stop();if(peek!=null&&peek.AppName==name)return;hoverTimer.Interval=TimeSpan.FromMilliseconds(peek!=null?90:430);hoverTimer.Start();}
+ else{ClosePeek();if(opt.Tips)tile.ToolTip=item[0];}};
  tile.MouseLeave+=delegate{if(hover==item){hover=null;hoverTimer.Stop();}};
  tile.MouseLeftButtonDown+=(o,e)=>{
  ClosePeek();Land(tile);grab=item;origin=e.GetPosition(this);tile.CaptureMouse();e.Handled=true;};
@@ -89,19 +90,16 @@ partial class Luna{
  if(grab!=item||!pins.Contains(item)||e.LeftButton!=MouseButtonState.Pressed)return;
  var d=e.GetPosition(this)-origin;
  if(d.Length<5&&!dragging)return;
- dragging=true;Panel.SetZIndex(tile,3);tile.Opacity=.78;tile.RenderTransform=new TranslateTransform(d.X,d.Y);};
+ dragging=true;Panel.SetZIndex(tile,3);tile.Opacity=.86;tile.RenderTransform=new TranslateTransform(d.X,d.Y);Pull(item,d);};
  tile.MouseLeftButtonUp+=(o,e)=>{
  if(grab!=item)return;
- bool moved=dragging;Point p=e.GetPosition(this);
+ bool moved=dragging;int here=items.IndexOf(item),to=moved&&here>=0?Along(Pulled(here)):here;bool into=moved&&here>=0&&OverFolder(here,to);
  tile.ReleaseMouseCapture();if(!moved){if(item!=StartTile||tile.IsMouseOver)SelectTask(item,tile);return;}
- int to=Enumerable.Range(PinOffset,pins.Count).OrderBy(n=>Math.Abs(vertical?p.Y-Canvas.GetTop(buttons[n])-buttons[n].Height/2:p.X-Canvas.GetLeft(buttons[n])-buttons[n].Width/2)).First();
  int from=pins.IndexOf(item);to-=PinOffset;
- if(from>=0&&to!=from&&to<pins.Count&&IsGroup(pins[to])&&!IsGroup(item)){
  // The middle of a folder takes the icon in, its edges only move it.
- var goal=buttons[to+PinOffset];double middle=vertical?Canvas.GetTop(goal)+goal.Height/2:Canvas.GetLeft(goal)+goal.Width/2;
- if(Math.Abs((vertical?p.Y:p.X)-middle)<goal.Width*.3){IntoGroup(item,pins[to]);return;}}
+ if(into&&from>=0){Lift(buttons[to+PinOffset],1,200,true);IntoGroup(item,pins[to]);return;}
  if(from>=0&&to!=from){pins.RemoveAt(from);pins.Insert(to,item);Save();}};
- tile.LostMouseCapture+=delegate{if(grab==item){tile.RenderTransform=Transform.Identity;tile.Opacity=1;Panel.SetZIndex(tile,0);grab=null;dragging=false;Wake();}};
+ tile.LostMouseCapture+=delegate{if(grab==item){Release(item,tile);grab=null;dragging=false;Wake();}};
  tile.MouseRightButtonUp+=(o,e)=>{ClosePeek();e.Handled=true;CloseFolder();Menu(item);};
  }
  void HoverTick(){
@@ -109,7 +107,7 @@ partial class Luna{
  int at=hover==null?-1:items.IndexOf(hover);
  if(at<0||grab!=null||!IsVisible||!buttons[at].IsMouseOver)return;
  List<IntPtr> list;if(!windows.TryGetValue(NameFor(hover),out list)||list.Count==0)return;
- peek=new Peek(this,buttons[at],NameFor(hover),list);
- peek.Show();peek.DrawThumbs();
+ ClosePeek();peek=new Peek(this,buttons[at],NameFor(hover),list);
+ peek.Show();peek.DrawThumbs();peek.Appear();
  }
 }

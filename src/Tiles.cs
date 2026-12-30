@@ -110,7 +110,9 @@ partial class Luna {
  if(plain&&own==null&&(p==StartTile||IsBin(p)||folder))art.RenderTransform=new ScaleTransform(p==StartTile?1.32:1.16,p==StartTile?1.32:1.16,50,50);
  if(!plain){var line=Box(23,null);line.Width=line.Height=100;line.BorderBrush=light?Fade("#FFFFFF","#400C1D40"):Fade("#92FFFFFF","#29FFFFFF");line.BorderThickness=new Thickness(1.7);At(art,line,0,0);
  art.Clip=new RectangleGeometry(new Rect(0,0,100,100),23,23);}
- var view=new Viewbox{Width=size,Height=size,Child=art,Stretch=Stretch.Uniform};
+ UIElement body=art;ScaleTransform press=null;
+ if(interactive){press=new ScaleTransform(1,1,50,50);var stage=new Canvas{Width=100,Height=100,RenderTransform=press};stage.Children.Add(art);body=stage;}
+ var view=new Viewbox{Width=size,Height=size,Child=body,Stretch=Stretch.Uniform,Tag=press};
  if(p==StartTile)System.Windows.Automation.AutomationProperties.SetName(view,"Пуск");
  if(interactive||highlight){
  var edge=Box(23,Paint(light?"#164580FF":"#24FFFFFF"));
@@ -126,7 +128,9 @@ partial class Luna {
  edge.BeginAnimation(OpacityProperty,fade);glow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty,halo);
  };
  if(highlight)view.Effect=glow;
- if(interactive){view.MouseEnter+=delegate{hover(true);};view.MouseLeave+=delegate{hover(false);};}
+ if(interactive){
+ view.MouseEnter+=delegate{hover(true);if(!opt.Magnify)Lift(view,1.07,170);};view.MouseLeave+=delegate{hover(false);Lift(view,1,200);};
+ view.PreviewMouseLeftButtonDown+=delegate{Lift(view,.88,80);};view.PreviewMouseLeftButtonUp+=delegate{Lift(view,view.IsMouseOver&&!opt.Magnify?1.07:1,280,true);};}
  }
  return view;
  }

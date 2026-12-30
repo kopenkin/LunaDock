@@ -25,17 +25,17 @@ partial class Luna:Window{
  // Existing windows are kept. Only a change of monitors creates or closes one.
  static void Refresh(bool restyle=false){
   ConfigureMotion();dirty=true;Sample();layout=Layout();
-  var old=bars.ToList();var next=new List<Luna>();var list=AllItems();
+  var old=bars.ToList();var next=new List<Luna>();var list=AllItems();var photos=new Dictionary<Luna,Image>();
   foreach(var s in Screen.AllScreens){
    if(opt.Primary&&!s.Primary)continue;
    var b=old.FirstOrDefault(o=>o.screen.DeviceName==s.DeviceName);
    if(b==null){b=new Luna(s);b.Show();}
-   else{old.Remove(b);b.screen=s;if(restyle)b.ClearTiles();b.SetItems(list);}
+   else{old.Remove(b);b.screen=s;if(restyle){photos[b]=b.Before();b.ClearTiles();}b.SetItems(list);}
    next.Add(b);
   }
   bars=next;
   foreach(var b in old){b.retired=true;b.Close();}
-  foreach(var b in bars){if(!b.IsVisible&&!b.parked)b.Show();b.Place();}
+  foreach(var b in bars){if(!b.IsVisible&&!b.parked)b.Show();b.Place();Image photo;if(photos.TryGetValue(b,out photo))b.After(photo);}
  }
  static void Save(){
   try{Profile.SavePins(pins);}catch(Exception ex){Log.Write("pins not saved: "+ex.Message);MessageBox.Show("Не удалось сохранить список приложений.\n"+ex.Message,"Luna Dock");}
@@ -135,7 +135,7 @@ partial class Luna:Window{
  Luna(Screen s){
   screen=s;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;
   ShowInTaskbar=false;ShowActivated=false;Topmost=true;Title="Luna Dock";WindowStartupLocation=WindowStartupLocation.Manual;
-  Left=s.WorkingArea.Left+20;Top=s.WorkingArea.Top+20;Height=116;Width=600;Content=canvas;
+  Left=s.WorkingArea.Left+20;Top=s.WorkingArea.Top+20;Height=116;Width=600;var layers=new Grid();layers.Children.Add(canvas);layers.Children.Add(veil);Content=layers;
   SetItems(AllItems());
   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(NoFocus);};
   hoverTimer.Tick+=delegate{HoverTick();};
@@ -174,11 +174,11 @@ partial class Luna:Window{
    ToolTipService.SetInitialShowDelay(tile,300);ToolTipService.SetPlacement(tile,System.Windows.Controls.Primitives.PlacementMode.Mouse);
    Bind(tile,p);canvas.Children.Add(tile);newButtons.Add(tile);
    var dot=Box(3,null);Shape(dot,DotColor);dot.Width=dot.Height=4;dot.IsHitTestVisible=false;dot.Opacity=0;canvas.Children.Add(dot);newDots.Add(dot);
-   if(placed)tile.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,Time(170)){FillBehavior=FillBehavior.Stop});
+   if(placed&&Moves){tile.BeginAnimation(OpacityProperty,To(0,1,170));Lift(tile,1,300,true,.4);}
   }
-  for(int i=0;i<items.Count;i++)if(!next.Contains(items[i])){marked.Remove(items[i]);canvas.Children.Remove(buttons[i]);canvas.Children.Remove(dots[i]);TextBlock c;if(captions.TryGetValue(items[i],out c)){canvas.Children.Remove(c);captions.Remove(items[i]);}}
+  for(int i=0;i<items.Count;i++)if(!next.Contains(items[i])){marked.Remove(items[i]);Depart(buttons[i]);canvas.Children.Remove(dots[i]);TextBlock c;if(captions.TryGetValue(items[i],out c)){canvas.Children.Remove(c);captions.Remove(items[i]);}}
   items=next;buttons=newButtons;dots=newDots;
-  bool animate=placed&&SystemParameters.ClientAreaAnimation;placed=false;glide=new Spring();tileShift=new double[items.Count];
+  bool animate=placed&&Moves;placed=false;glide=new Spring();tileShift=new double[items.Count];
   if(!IsLoaded||PresentationSource.FromVisual(this)==null)return;
   leftShift=rightShift=new double[0];Measure();
   if(!animate)return;
@@ -267,11 +267,13 @@ partial class Luna:Window{
   }
   // Started during a game or a video: stay away from the first frame on.
   if(full&&first){slide=new Spring{x=depth+5};parked=true;Hide();}
+  // At the start the dock rises from the edge.
+  else if(first&&!testing&&Moves)slide=new Spring{x=depth+5};
   if(!full&&parked){parked=false;Show();}
   var front=GetForegroundWindow();string active=opt.ActiveAccent?windows.FirstOrDefault(w=>w.Value.Contains(front)).Key:null;
   for(int i=0;i<dots.Count;i++){
    var names=NamesOf(items[i]);double o=opt.Dots&&names.Any(n=>running.ContainsKey(n)&&(!opt.DotsHere||HasWindowHere(n)))?1:0;bool calling=opt.Dots&&names.Any(Calling);if(calling)o=1;
-   if((double)dots[i].GetAnimationBaseValue(OpacityProperty)!=o)dots[i].Opacity=o;
+   double was=(double)dots[i].GetAnimationBaseValue(OpacityProperty);if(was!=o){dots[i].Opacity=o;if(Moves)dots[i].BeginAnimation(OpacityProperty,To(was,o,220));}
    MarkDot(dots[i],items[i],calling,active!=null&&names.Any(n=>String.Equals(n,active,StringComparison.OrdinalIgnoreCase)));
   }
   if(full!=before||cover!=covered)Wake();
@@ -304,7 +306,7 @@ partial class Luna:Window{
   double target=full||(opt.Hide==2||opt.Hide==1&&covered)&&!near&&!menu&&peek==null&&folder==null&&hostFlight!=this&&grab==null&&studio==null?depth+5:0;
   slide.Step(target,37*Pace,dt,.3);
   double z=!dragging&&opt.Magnify&&opt.Zoom>0&&near&&slide.x<20&&!menu?1:0;
-  zoom.Step(z,32*Pace,dt,.006);glide.Step(0,24*Pace,dt,.002);
+  zoom.Step(z,32*Pace,dt,.006);glide.Step(0,24*Pace,dt,.002);bool apart=Spread(dt);
   if(near)center=x;
   double delta=reverse?-slide.x:slide.x;canvas.RenderTransform=new TranslateTransform(vertical?delta:0,vertical?0:delta);
   double ext=zoom.x*opt.Zoom*.69;
@@ -318,7 +320,7 @@ partial class Luna:Window{
   int cut=Border1();if(cut>=0&&divider==null){divider=Box(1,Paint(opt.Theme==1?"#40000000":"#50FFFFFF"));divider.IsHitTestVisible=false;canvas.Children.Add(divider);}
   if(divider!=null){divider.Visibility=cut>=0?Visibility.Visible:Visibility.Hidden;if(cut>=0){double at=start+step*cut+24*Group(cut);SetPos(divider,at+ext*Math.Tanh((at-center)/step*1.5)-.75,edge+ph*.24,1.5,ph*.52);}}
   for(int i=0;i<buttons.Count;i++){
-   double baseX=Base(i)+tileShift[i]*glide.x,d=(baseX-center)/step;
+   double baseX=Base(i)+tileShift[i]*glide.x+room[i],d=(baseX-center)/step;
    double size=icon+zoom.x*opt.Zoom*Math.Exp(-d*d*1.6),cx=baseX+ext*Math.Tanh(d*1.5);
    SetPos(buttons[i],cx-size/2,edge+(reverse?14:ph-14-below-size),size,size);
    SetPos(dots[i],cx-line/2,edge+(reverse?5:ph-9)-(thick-3.5)/2,line,thick);
@@ -328,7 +330,7 @@ partial class Luna:Window{
 #if TEST
   if(frames!=null)drawTimes.Add(now);
 #endif
-  bool moving=slide.x!=target||zoom.x!=z||glide.x!=0||zoom.x>0&&!still;
+  bool moving=slide.x!=target||zoom.x!=z||glide.x!=0||apart||zoom.x>0&&!still;
   if(moving){Wake();return;}
   if(full){
    // A transparent topmost window over a game would keep it from using the screen directly.

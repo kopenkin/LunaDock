@@ -43,6 +43,7 @@ partial class Luna {
   public static bool Visible(string id){return (id!="bell"||opt.Bell)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
   static double width{get{return 44+Order().Where(Visible).Sum(k=>widths[k]);}}
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
+  bool away=true;int turns;public double Shift=80;public bool Away{get{return away;}}
   FrameworkElement snow;Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
   Border plate;double PanelOffset{get{return Width-334;}}
   TextBlock time,date,lang,net;
@@ -61,8 +62,10 @@ partial class Luna {
    var b=Box(11,Brushes.Transparent);b.Height=43;b.Width=w;b.Cursor=Cursors.Hand;b.Child=content;
    content.HorizontalAlignment=HorizontalAlignment.Center;content.VerticalAlignment=VerticalAlignment.Center;
    if(opt.Tips)b.ToolTip=hint;
-   b.MouseEnter+=delegate{b.Background=Paint(opt.Theme==1?"#20000000":"#28FFFFFF");};
-   b.MouseLeave+=delegate{b.Background=Brushes.Transparent;};
+   b.MouseEnter+=delegate{var g=Paint(opt.Theme==1?"#20000000":"#28FFFFFF").Clone();b.Background=g;if(Moves)g.BeginAnimation(Brush.OpacityProperty,To(0,1,130));};
+   b.MouseLeave+=delegate{Scale(ScaleOf(content,new Point(.5,.5)),1,160);var g=b.Background;if(!Moves||g.IsFrozen){b.Background=Brushes.Transparent;return;}var a=To(1,0,170);a.Completed+=delegate{if(b.Background==g&&!b.IsMouseOver)b.Background=Brushes.Transparent;};g.Opacity=0;g.BeginAnimation(Brush.OpacityProperty,a);};
+   // The button gives way under the finger.
+   b.PreviewMouseLeftButtonDown+=delegate{Scale(ScaleOf(content,new Point(.5,.5)),.86,80);};b.PreviewMouseLeftButtonUp+=delegate{Scale(ScaleOf(content,new Point(.5,.5)),1,240,true);};
    b.MouseLeftButtonUp+=delegate{click();};return b;
   }
   static void Open(string uri){
@@ -79,10 +82,11 @@ partial class Luna {
    // The contents are rebuilt only when their appearance changes.
    string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
-   plate=Plate(h);plate.Width=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
+   Image old=null;try{if(Moves&&IsVisible&&!away&&Content!=null)old=Photo((FrameworkElement)Content,host.scale);}catch{}
+   plate=Plate(h);plate.Width=aim=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
    if(Snowing){snow=SnowCap(5,Used);snow.Height=17;snow.VerticalAlignment=VerticalAlignment.Top;snow.HorizontalAlignment=HorizontalAlignment.Right;double round=h*opt.Round/200.0*.6;snow.Margin=new Thickness(0,2,8+round,0);snow.Width=Math.Max(10,Used-2*round);holder.Children.Add(snow);}
    var parts=new Dictionary<string,UIElement>();lang=null;net=null;time=null;date=null;mark=null;bellMark=null;volume=null;
-   var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};plate.Child=row;
+   var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,15.5,0)};plate.Child=row;
    var arrow=ControlBox(Glyph("\uE70E"),39,"Скрытые значки Windows",delegate{});
    bool hadTray=false;
    arrow.PreviewMouseLeftButtonDown+=delegate{hadTray=IsWindowVisible(Overflow());};
@@ -110,12 +114,12 @@ partial class Luna {
    if(opt.Media)row.Children.Add(MediaButtons());else mediaBox=null;
    var shown=Order().Where(Visible).ToList();
    foreach(string id in shown){if(id=="clock"&&shown[0]!=id)row.Children.Add(divider);row.Children.Add(parts[id]);}
-   Tick();MediaChanged();
+   Tick();MediaChanged();if(mediaBox!=null)mediaBox.Visibility=MediaShown?Visibility.Visible:Visibility.Collapsed;
+   if(old!=null){old.HorizontalAlignment=HorizontalAlignment.Right;holder.Children.Add(old);plate.BeginAnimation(OpacityProperty,To(0,1,280));var gone=To(1,0,280);gone.Completed+=delegate{holder.Children.Remove(old);};old.Opacity=0;old.BeginAnimation(OpacityProperty,gone);}
   }
   void CalendarView(FrameworkElement anchor){
-   if(calendarOpen){calendar.IsOpen=false;return;}
-   if(JustClosed(calendar))return;ClosePanels();
-   if(calendar!=null)closed.Remove(calendar);
+   if(calendarOpen){Conceal(calendar);return;}
+   ClosePanels();
    var box=Sheet(19);box.Padding=new Thickness(14);
    var stack=new StackPanel();box.Child=stack;
    DateTime month=DateTime.Today.AddDays(1-DateTime.Today.Day);
@@ -134,8 +138,8 @@ partial class Luna {
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
     stack.Children.Add(cells);
    };draw();redrawCalendar=draw;Weather.Ask();
-   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=box,HorizontalOffset=PanelOffset+1};
-   var mine=calendar;calendar.Closed+=delegate{closed[mine]=DateTime.UtcNow;calendarOpen=false;};calendarOpen=true;calendar.IsOpen=true;CloseOutside();
+   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=PanelOffset+1};
+   calendar.Closed+=delegate{calendarOpen=false;};calendarOpen=true;Reveal(calendar);CloseOutside();
   }
   Action redrawCalendar;public void WeatherChanged(){if(calendarOpen&&redrawCalendar!=null)redrawCalendar();}
   public FrameworkElement WeatherView(){
@@ -177,7 +181,10 @@ partial class Luna {
   public void UpdateVisibility(Luna host,double x,double y){
    bool near=x>=PlateLeft-8&&x<=Left+Width&&y>=Top&&y<=Top+Height+opt.Inset;
    bool hide=host.full||((opt.Hide==2||opt.Hide==1&&host.covered)&&studio==null&&!near&&!open);
-   if(hide==IsVisible){if(hide)Hide();else Show();}
+   if(host.full&&open)ClosePanels();
+   if(hide==away)return;away=hide;int turn=++turns;double from=Shift,to=hide?Height:0;if(!hide)Show();
+   // Slides out of the screen and back together with its glass.
+   Run(hide?200:270,p=>{if(turn!=turns)return;Shift=from+(to-from)*(hide?p*p:Soft(p));var e=Content as FrameworkElement;if(e!=null)e.RenderTransform=new TranslateTransform(0,Shift);host.UpdateGlass();},()=>{if(turn==turns&&away){Hide();host.UpdateGlass();}});
   }
  }
 }

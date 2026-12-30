@@ -14,6 +14,7 @@ using Path=System.IO.Path;
 
 partial class Luna{
  static void Proof(){
+ still=true;
  var w=new Studio();w.ShowActivated=false;w.ShowInTaskbar=false;w.Left=-6000;w.Top=-6000;w.WindowStartupLocation=WindowStartupLocation.Manual;w.Show();
  for(int i=0;i<6;i++){
  w.page=i;w.Rebuild();w.UpdateLayout();
@@ -81,13 +82,15 @@ partial class Luna{
  var frame=new FrameworkElementFactory(typeof(Border));frame.SetValue(Border.CornerRadiusProperty,new CornerRadius(9));frame.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
  var host=new FrameworkElementFactory(typeof(ContentPresenter));host.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);host.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);frame.AppendChild(host);
  b.Template=new ControlTemplate(typeof(Button)){VisualTree=frame};
- var bg=b.Background;b.MouseEnter+=delegate{b.Background=Paint(chosen?"#C9BEFF":"#46485B");};b.MouseLeave+=delegate{b.Background=bg;};
+ var bg=b.Background;b.MouseEnter+=delegate{Tone(x=>b.Background=x,b.Background,chosen?"#C9BEFF":"#46485B",130);};b.MouseLeave+=delegate{Tone(x=>b.Background=x,b.Background,((SolidColorBrush)bg).Color.ToString(),180);};
  b.Click+=delegate{action();};b.MinWidth=width>0?width:94;return b;}
  public Studio(){
  Title="Настройки Luna Dock";WindowStartupLocation=WindowStartupLocation.CenterScreen;WindowStyle=WindowStyle.None;AllowsTransparency=true;ResizeMode=ResizeMode.NoResize;Background=Brushes.Transparent;Width=698;Height=764;
  FontFamily=new FontFamily("Segoe UI");UseLayoutRounding=true;
  var outer=Box(23,Paint(baseColor));outer.BorderBrush=Paint("#464751");outer.BorderThickness=new Thickness(1);outer.Margin=new Thickness(4);outer.Padding=new Thickness(24,15,24,16);
  var grid=new DockPanel();outer.Child=grid;Content=outer;
+ Loaded+=delegate{if(!Moves||testing)return;Scale(ScaleOf(outer,new Point(.5,.5)),1,240,false,.95);outer.BeginAnimation(OpacityProperty,To(0,1,190));};
+ bool gone=false;Closing+=(o,e)=>{if(gone||!Moves||testing||Dispatcher.HasShutdownStarted)return;e.Cancel=true;if(!outer.IsHitTestVisible)return;outer.IsHitTestVisible=false;Scale(ScaleOf(outer,new Point(.5,.5)),.96,140);var a=To(1,0,140);a.Completed+=delegate{gone=true;outer.Opacity=0;Close();};outer.BeginAnimation(OpacityProperty,a);};
  var header=new DockPanel{Height=48,Margin=new Thickness(0,0,0,12)};
  header.MouseLeftButtonDown+=(o,e)=>{if(e.LeftButton==MouseButtonState.Pressed)DragMove();};
  var logo=Box(12,Fade("#CBBEFF","#8367FA"));logo.Height=logo.Width=36;
@@ -164,7 +167,7 @@ partial class Luna{
  public void Rebuild(){
  tabs.Children.Clear();body.Children.Clear();Preview();
  string[] titles={"Оформление","Поведение","Фишки","Ярлыки","Windows","Профили"};int[] ids={0,1,5,2,3,4};
- for(int j=0;j<6;j++){int n=ids[j];var btn=Btn(titles[j],delegate{page=n;Rebuild();scroll.ScrollToTop();},page==n,101);btn.FontSize=12.5;btn.Padding=new Thickness(4,7,4,7);btn.Margin=new Thickness(0,0,5.6,0);tabs.Children.Add(btn);}
+ for(int j=0;j<6;j++){int n=ids[j];var btn=Btn(titles[j],delegate{int from=Array.IndexOf(ids,page),to=Array.IndexOf(ids,n);page=n;Rebuild();scroll.ScrollToTop();Enter(body,to==from?0:to>from?26:-26,230);},page==n,101);btn.FontSize=12.5;btn.Padding=new Thickness(4,7,4,7);btn.Margin=new Thickness(0,0,5.6,0);tabs.Children.Add(btn);}
  if(page==0){
  LookPage();
  }else if(page==1){

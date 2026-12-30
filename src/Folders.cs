@@ -31,22 +31,21 @@ partial class Luna{
   var list=Inside(p);
   for(int i=0;i<list.Count&&i<4;i++)At(art,Tile(list[i],34),13+i%2*40,13+i/2*40);}
 
- Popup folder;string[] folderItem;DispatcherTimer folderWatch;DateTime folderClosed;string[] lastFolder;
- void CloseFolder(){if(folder!=null)folder.IsOpen=false;}
+ Popup folder;string[] folderItem;DispatcherTimer folderWatch;
+ void CloseFolder(){Conceal(folder);}
  void OpenFolder(string[] group,FrameworkElement tile){
-  if(folder!=null){bool same=folderItem==group;CloseFolder();if(same)return;}
-  if(lastFolder==group&&(DateTime.UtcNow-folderClosed).TotalMilliseconds<250)return;
+  if(folder!=null){bool same=folderItem==group;var old=folder;CloseFolder();if(same)return;if(old.IsOpen){leaving.Remove(old);old.IsOpen=false;}}
   ClosePeek();var box=FolderSheet(group);folderItem=group;
-  folder=new Popup{PlacementTarget=tile,AllowsTransparency=true,StaysOpen=false,Child=box,
+  folder=new Popup{PlacementTarget=tile,AllowsTransparency=true,StaysOpen=true,Child=box,
    Placement=!vertical?(reverse?PlacementMode.Bottom:PlacementMode.Top):reverse?PlacementMode.Right:PlacementMode.Left};
   box.Measure(new Size(700,700));
   if(vertical)folder.VerticalOffset=(tile.ActualHeight-box.DesiredSize.Height)/2;else folder.HorizontalOffset=(tile.ActualWidth-box.DesiredSize.Width)/2;
   if(!vertical)folder.VerticalOffset=reverse?22:-22;else folder.HorizontalOffset=reverse?22:-22;
-  folder.Closed+=delegate{folderWatch.Stop();folderClosed=DateTime.UtcNow;lastFolder=folderItem;folder=null;folderItem=null;Wake();};
-  if(folderWatch==null){folderWatch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(60)};folderWatch.Tick+=delegate{
-   if(folder==null||menu||(GetAsyncKeyState(1)&0x8000)==0&&(GetAsyncKeyState(2)&0x8000)==0)return;
+  var mine=folder;folder.Closed+=delegate{if(folder!=mine)return;folderWatch.Stop();folder=null;folderItem=null;Wake();};
+  if(folderWatch==null){folderWatch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(30)};folderWatch.Tick+=delegate{
+   if(folder==null||menu||!Pressed())return;
    var at=System.Windows.Forms.Cursor.Position;if(!Status.Inside((FrameworkElement)folder.Child,at)&&!Status.Inside(canvas,at))CloseFolder();};}
-  folder.IsOpen=true;folderWatch.Start();Wake();
+  Reveal(folder);Pressed();folderWatch.Start();Wake();
  }
  Border FolderSheet(string[] group){
   var list=Inside(group);string ink=opt.Theme==1?"#20263B":"#FFFFFF";

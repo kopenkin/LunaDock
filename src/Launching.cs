@@ -19,7 +19,7 @@ partial class Luna{
   var move=new TranslateTransform();tile.RenderTransform=move;var j=new Jumping{tile=tile,move=move,name=name,known=new HashSet<IntPtr>(tracked),upright=!vertical};jumping.Add(j);
   double height=(reverse?1:-1)*Math.Min(12,opt.Inset+opt.Zoom+8);
   var a=new DoubleAnimation(0,height,TimeSpan.FromMilliseconds(Math.Max(120,300/Math.Min(Pace,1.8)))){AutoReverse=true,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},RepeatBehavior=new RepeatBehavior(TimeSpan.FromSeconds(6)),FillBehavior=FillBehavior.Stop};
-  a.Completed+=delegate{jumping.Remove(j);};
+  a.Completed+=delegate{jumping.Remove(j);};Keep(6000);
   move.BeginAnimation(vertical?TranslateTransform.XProperty:TranslateTransform.YProperty,a);
  }
  static void Land(FrameworkElement tile){foreach(var j in jumping.Where(x=>x.tile==tile).ToList())Land(j);}

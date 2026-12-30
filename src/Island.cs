@@ -73,7 +73,7 @@ partial class Luna{
    var ease=open?(IEasingFunction)new BackEase{Amplitude=.45,EasingMode=EasingMode.EaseOut}:new QuadraticEase{EasingMode=EasingMode.EaseIn};
    var a=new DoubleAnimation(size,time){EasingFunction=ease};
    scale.BeginAnimation(ScaleTransform.ScaleXProperty,a);scale.BeginAnimation(ScaleTransform.ScaleYProperty,a);
-   var fade=new DoubleAnimation(opacity,TimeSpan.FromMilliseconds(!move?1:open?140:170));
+   if(move)Keep(380);var fade=new DoubleAnimation(opacity,TimeSpan.FromMilliseconds(!move?1:open?140:170));
    if(!open)fade.Completed+=delegate{if(shown=="")Hide();};
    if(open)pill.BeginAnimation(OpacityProperty,new DoubleAnimation(pill.Opacity<1&&IsVisible?pill.Opacity:0,1,TimeSpan.FromMilliseconds(140)));else pill.BeginAnimation(OpacityProperty,fade);
   }

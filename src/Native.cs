@@ -96,12 +96,14 @@ partial class Luna{
  while(glass.Count<panels.Count)glass.Add(new Glass());
  for(int i=panels.Count;i<glass.Count;i++)glass[i].HideGlass();
  Action<Glass,Window,double,double,double,double,bool> paint=(layer,window,x,y,w,h,show)=>{
- if(!show||!window.IsVisible){layer.HideGlass();return;}
+ if(!show||h<4||!window.IsVisible){layer.HideGlass();return;}
  layer.Place(new WindowInteropHelper(window).Handle,(int)Math.Round((window.Left+x)*scale),(int)Math.Round((window.Top+y)*scale),(int)Math.Round(w*scale),(int)Math.Round(h*scale));};
- for(int i=0;i<panels.Count;i++){var p=panels[i];paint(glass[i],this,Canvas.GetLeft(p),Canvas.GetTop(p),p.Width,p.Height,offset<1&&zoom.x<.04);}
+ // The glass goes down with the dock and is cut at the edge, so it never shows on a screen below.
+ double drop=!vertical&&!reverse?offset:0;
+ for(int i=0;i<panels.Count;i++){var p=panels[i];paint(glass[i],this,Canvas.GetLeft(p),Canvas.GetTop(p)+drop,p.Width,Math.Min(p.Height,Height-Canvas.GetTop(p)-drop),(offset<1||drop>0)&&zoom.x<.04);}
  if(status==null)return;
  if(statusGlass==null)statusGlass=new Glass();
- paint(statusGlass,status,status.PlateLeft-status.Left,8,status.Used,status.Height-16,true);
+ paint(statusGlass,status,status.Width-8-status.PlateWidth,8+status.Shift,status.PlateWidth,Math.Min(status.Height-16,status.Height-8-status.Shift),true);
  }
 }
 
