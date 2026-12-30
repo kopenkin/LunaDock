@@ -10,7 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|motion|more|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -18,7 +18,7 @@ class Checks{
  [STAThread]static int Main(string[] args){
   Log.Name="checks";Console.OutputEncoding=System.Text.Encoding.UTF8;
   try{
-   if(args[0]=="fakedock")return FakeDock();
+   if(args[0]=="fakedock")return FakeDock(args);
    if(args[0].StartsWith("guard"))GuardChecks(args[0]);
    if(args[0]=="profile")ProfileChecks();
    if(args[0]=="window")return FakeWindow(args);
@@ -32,6 +32,7 @@ class Checks{
    if(args[0]=="looks")Luna.LookChecks();
    if(args[0]=="motion")Luna.MotionChecks();
    if(args[0]=="more")Luna.MoreChecks();
+   if(args[0]=="endure")Luna.EndureChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
   }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
@@ -87,10 +88,13 @@ class Checks{
   var end=new Forms.Timer{Interval=9000};end.Tick+=delegate{f.Close();};end.Start();Forms.Application.Run(f);return 0;
  }
  // A dock without windows: only the heartbeat that the guard listens to.
- static int FakeDock(){
+ static int FakeDock(string[] a){
+  // Starts its guard in the same way as the real dock.
+  if(a.Contains("guarded"))Detach.Start(Paths.Root+"LunaShell.exe",Process.GetCurrentProcess().Id+" watch"+Paths.ProfileArgument);
+  int fall=Array.IndexOf(a,"fall");
   using(var pulse=new Pulse(Process.GetCurrentProcess().Id,true)){
    Thread.Sleep(700);pulse.Ready=true;
-   for(int i=1;i<1200;i++){pulse.Beat=i;Thread.Sleep(100);}
+   for(int i=1;i<1200;i++){pulse.Beat=i;Thread.Sleep(100);if(fall>0&&i==8)return int.Parse(a[fall+1]);}
   }
   return 0;
  }
@@ -116,6 +120,21 @@ class Checks{
   Is(Until(()=>Hidden,6000)>=0,"dock responds again: replacement continues");
   dock.Kill();ms=Until(()=>Shown,4000);Is(ms>=0,"dock is killed: taskbar is back after "+ms+" ms");
   guard.WaitForExit(4000);Is(guard.HasExited&&!File.Exists(state),"guard ends and clears the record");
+  }
+  if(part=="guard4"){
+  string again=Paths.Data+"again",notes=Paths.Data+"restarts";File.Delete(again);File.Delete(notes);
+  // Sleep: both processes stand still for longer than a hang may last, the dock wakes up last.
+  Start();Until(()=>Hidden,5000);string log=Paths.Data+"shell.log";int known=File.ReadAllLines(log).Count(l=>l.Contains("not responding"));
+  NtSuspendProcess(dock.Handle);NtSuspendProcess(guard.Handle);Thread.Sleep(5000);NtResumeProcess(guard.Handle);Thread.Sleep(600);NtResumeProcess(dock.Handle);
+  Is(Stays(()=>Hidden,2500)&&File.ReadAllLines(log).Count(l=>l.Contains("not responding"))==known,"five seconds of sleep are not taken for a hang");End();
+  // The whole family of processes is ended at once, as Task Manager does it
+  dock=Run("Checks.exe","fakedock guarded");Is(Until(()=>Hidden,6000)>=0,"a guard started by the dock works");var kin=Process.GetProcessesByName("LunaShell").Where(p=>{try{return p.MainModule.FileName.Equals(Paths.Root+"LunaShell.exe",StringComparison.OrdinalIgnoreCase);}catch{return false;}}).ToList();
+  using(var k=Process.Start(new ProcessStartInfo("taskkill.exe","/T /F /PID "+dock.Id){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true}))k.WaitForExit(5000);
+  ms=Until(()=>Shown,4000);Is(kin.Count==1&&ms>=0,"the dock is ended with all its children: the guard lives and the taskbar is back after "+ms+" ms");foreach(var p in kin)p.WaitForExit(4000);Is(!File.Exists(again),"a dock ended by the user is not started again");
+  // Falls
+  foreach(int code in new[]{0,1,-1}){dock=Run("Checks.exe","fakedock fall "+code);guard=Run("LunaShell.exe",dock.Id+" watch");guard.WaitForExit(9000);}Is(Shown&&!File.Exists(again),"nor one that was closed");
+  for(int i=1;i<=3;i++){dock=Run("Checks.exe","fakedock fall "+(i==2?"-1073741819":"3"));guard=Run("LunaShell.exe",dock.Id+" watch");guard.WaitForExit(9000);string got=File.Exists(again)?File.ReadAllText(again):"";File.Delete(again);Is(Shown&&got==(i<3?i.ToString():""),i<3?"fall "+i+": the taskbar is back and the dock is started again":"after the third fall in ten minutes it stays down");}
+  File.Delete(notes);
   }
   if(part=="guard2"){
 
@@ -491,6 +510,36 @@ partial class Luna{
   // Caps Lock is pressed only when nobody is at the keyboard
   var idle=new LastInput{size=8};GetLastInputInfo(ref idle);if((uint)Environment.TickCount-idle.time>8000){WatchCaps();int was=capsWas;keybd_event(0x14,0,0,UIntPtr.Zero);keybd_event(0x14,0,2,UIntPtr.Zero);Wait(120);WatchCaps();int now=capsWas;keybd_event(0x14,0,0,UIntPtr.Zero);keybd_event(0x14,0,2,UIntPtr.Zero);Wait(120);WatchCaps();Checks.Is(now!=was&&capsWas==was,"Caps Lock is noticed and put back");}else Console.WriteLine("info  somebody is typing, Caps Lock is not touched");
   Wait(300);Checks.Is(moving==0&&metronome==null,"nothing is left running");bar.retired=true;bar.Close();
+ }
+ [DllImport("user32.dll")]static extern int GetGuiResources(IntPtr p,int kind);
+ public static void EndureChecks(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Endure(app);testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Speed=1;opt.Media=true;opt.Clock=true;opt.Primary=false;pins=Profile.LoadPins();
+  // Small errors
+  var d=Dispatcher.CurrentDispatcher;int after=0;d.BeginInvoke(new Action(delegate{throw new InvalidOperationException("check");}));d.BeginInvoke(new Action(delegate{after++;}));Wait(80);Checks.Is(after==1&&slips.Count==1,"an error in one step does not end the dock");
+  slips.Clear();int let=0;for(int i=0;i<30;i++)if(Slip(new Exception("check")))let++;Checks.Is(let==19,"but a dock that fails again and again does end");slips.Clear();
+
+  // Monitors come and go
+  var all=Forms.Screen.AllScreens;Refresh();Wait(500);Checks.Is(bars.Count==all.Length,"a dock on every monitor");
+  if(all.Length>1){var main=bars.First(b=>b.screen.Primary);var lost=bars.First(b=>!b.screen.Primary);lost.status.Click();Wait(200);lost.Say("x",new System.Windows.Controls.Border(),"x",null,.5);Wait(60);
+   pretend=()=>all.Where(s=>s.Primary).ToArray();Refresh();Wait(60);lost.status.UpdateVisibility(lost,0,0);lost.Check();Wait(500);Checks.Is(bars.Count==1&&bars[0]==main&&main.IsVisible&&!lost.IsLoaded,"a monitor is unplugged while its panel is open: its dock goes, the other stays");
+   Checks.Is(slips.Count==0,"without a single error");pretend=null;Refresh();Wait(500);Checks.Is(bars.Count==all.Length&&bars.All(b=>b.IsVisible&&b.status.IsVisible)&&bars.Contains(main),"it is plugged in again: its dock is back");
+   for(int i=0;i<6;i++){pretend=()=>all.Take(1).ToArray();Refresh();Wait(40);pretend=null;Refresh();Wait(40);}Wait(500);Checks.Is(bars.Count==all.Length&&slips.Count==0,"six quick changes in a row");
+   pretend=()=>new Forms.Screen[0];Refresh();Wait(200);Checks.Is(bars.Count==0&&Here()==null,"no monitor at all, as in a remote session: nothing breaks");TellCaps(true);pretend=null;Refresh();Wait(500);Checks.Is(bars.Count==all.Length&&slips.Count==0,"and everything returns");}
+  Forms.Screen other=all.Last();string where=Layout();Checks.Is(where.Contains(other.DeviceName),"a change of the layout is noticed");
+
+  // A drag that was never finished
+  var bar=bars[0];bar.grab=bar.items[2];bar.dragging=true;pulse=new Pulse(own,true);using(var none=new EventWaitHandle(false,EventResetMode.AutoReset))for(int i=0;i<4;i++){Slow(none);Wait(20);}Checks.Is(bar.grab==null&&!bar.Busy,"a drag without an end does not hold the dock");
+
+  // Long life in short: everything is opened, changed and closed again and again
+  var me=Process.GetCurrentProcess();var extra=new[]{"Test",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};
+  Action round=()=>{bar=bars[0];bar.status.Click();Wait(35);bar.status.Click();bar.status.Bell();Wait(35);bar.status.Bell();bar.status.Days();Wait(35);bar.status.Days();
+   var more=AllItems();more.Add(extra);foreach(var b in bars)b.SetItems(more);Wait(25);foreach(var b in bars)b.SetItems(AllItems());bar.Say("volume",Symbol("\uE994",18,"#FFFFFF"),"x",null,.5);Wait(20);
+   opt.Theme=1-Math.Min(1,opt.Theme);Refresh(true);Wait(30);var p=new Peek(bar,bar.buttons[3],"x",order.Where(h=>h!=IntPtr.Zero).Take(3).ToList());p.Show();p.DrawThumbs();p.Appear();Wait(25);p.Leave();Wait(20);};
+  Func<int[]> weigh=()=>{Wait(900);for(int i=0;i<3;i++){GC.Collect();GC.WaitForPendingFinalizers();Wait(60);}me.Refresh();return new[]{GetGuiResources(me.Handle,0),GetGuiResources(me.Handle,1),me.HandleCount,(int)(me.PrivateMemorySize64/1048576),me.Threads.Count};};
+  dirty=true;Sample();for(int i=0;i<8;i++)round();var a=weigh();for(int i=0;i<50;i++)round();var z=weigh();
+  Console.WriteLine("info  after 8 rounds: gdi "+a[0]+", user "+a[1]+", handles "+a[2]+", memory "+a[3]+" MB, threads "+a[4]);Console.WriteLine("info  after 58 rounds: gdi "+z[0]+", user "+z[1]+", handles "+z[2]+", memory "+z[3]+" MB, threads "+z[4]);
+  Checks.Is(z[0]-a[0]<25&&z[1]-a[1]<15,"fifty more rounds leave no windows and pictures behind");Checks.Is(z[2]-a[2]<120&&z[4]-a[4]<8,"nor handles and threads");Checks.Is(z[3]-a[3]<30,"nor memory: "+(z[3]-a[3])+" MB");
+  Checks.Is(slips.Count==0&&moving==0&&leaving.Count==0,"and not one error");foreach(var b in bars.ToList()){b.retired=true;b.Close();}pulse.Dispose();
  }
  public static void MotionChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.Speed=1;opt.Magnify=false;opt.Media=true;opt.Split=false;pins=Profile.LoadPins();

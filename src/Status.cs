@@ -59,7 +59,7 @@ partial class Luna {
    Title="Luna Dock · Часы";ShowInTaskbar=false;ShowActivated=false;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
    AllowsTransparency=true;Topmost=true;Background=Brushes.Transparent;WindowStartupLocation=WindowStartupLocation.Manual;
    MouseRightButtonUp+=delegate{Settings();};
-   Closed+=delegate{foreach(var p in new[]{calendar,sound,bubble,player,notices})if(p!=null)p.IsOpen=false;};
+   Closed+=delegate{gone=true;foreach(var p in new[]{calendar,sound,bubble,player,notices})if(p!=null)p.IsOpen=false;};
   }
   protected Border ControlBox(FrameworkElement content,double w,string hint,Action click){
    var b=Box(11,Brushes.Transparent);b.Height=43;b.Width=w;b.Cursor=Cursors.Hand;b.Child=content;
@@ -191,13 +191,16 @@ partial class Luna {
    try{uint pid;int id=(int)(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),out pid)).ToInt64()&65535);string code=CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant();if(lang.Text!=code)lang.Text=code;}catch{lang.Text="—";}
    string link=opt.NetSpeed?NetMeter.Text():Online()?"\uE839":"\uE774";if(net.Text!=link)net.Text=link;
   }
+  // A timer may still come once after the window has gone.
+  bool gone;
   public void UpdateVisibility(Luna host,double x,double y){
+   if(gone)return;
    bool near=x>=PlateLeft-8&&x<=Left+Width&&y>=Top&&y<=Top+Height+opt.Inset;
    bool hide=host.full||((opt.Hide==2||opt.Hide==1&&host.covered)&&studio==null&&!near&&!open);
    if(host.full&&open)ClosePanels();
    if(hide==away)return;away=hide;int turn=++turns;double from=Shift,to=hide?Height:0;if(!hide)Show();
    // Slides out of the screen and back together with its glass.
-   Run(hide?200:270,p=>{if(turn!=turns)return;Shift=from+(to-from)*(hide?p*p:Soft(p));var e=Content as FrameworkElement;if(e!=null)e.RenderTransform=new TranslateTransform(0,Shift);host.UpdateGlass();},()=>{if(turn==turns&&away){Hide();host.UpdateGlass();}});
+   Run(hide?200:270,p=>{if(turn!=turns||gone)return;Shift=from+(to-from)*(hide?p*p:Soft(p));var e=Content as FrameworkElement;if(e!=null)e.RenderTransform=new TranslateTransform(0,Shift);host.UpdateGlass();},()=>{if(turn==turns&&away&&!gone){Hide();host.UpdateGlass();}});
   }
  }
 }

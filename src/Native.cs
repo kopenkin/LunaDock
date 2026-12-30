@@ -18,7 +18,7 @@ partial class Luna{
  static bool testing;
  static void Guard(){
  if(testing||watcher!=null)return;
- try{watcher=Process.Start(new ProcessStartInfo(root+"LunaShell.exe",own+" watch"+Paths.ProfileArgument){UseShellExecute=false,CreateNoWindow=true});}
+ try{string arguments=own+" watch"+Paths.ProfileArgument;watcher=Detach.Start(root+"LunaShell.exe",arguments)??Process.Start(new ProcessStartInfo(root+"LunaShell.exe",arguments){UseShellExecute=false,CreateNoWindow=true});}
  catch(Exception ex){Log.Write("guard did not start: "+ex.Message);}
  }
  static Pulse pulse;static int shellMode,guardFailures;

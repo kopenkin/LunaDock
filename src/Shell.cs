@@ -175,7 +175,7 @@ sealed class Guard:IDisposable{
     Watch();Apply();
     uint wait=(uint)Math.Min(1000,areas.NextCheck);
     uint hit=MsgWaitForMultipleObjectsEx((uint)handles.Length,handles,wait,0x4FF,4);
-    if(hit==0){Log.Write("dock exited, code "+ExitCode());break;}
+    if(hit==0){Log.Write("dock exited, code "+ExitCode());fallen=Fell();break;}
     if(hit==1){Log.Write("dock asked to stop");break;}
     if(hit==2)Load();
     if(hit==3)EnterSafe("restore command");
@@ -185,8 +185,25 @@ sealed class Guard:IDisposable{
   }finally{
    areas.Clear();
    if(hiding)GiveBack();
+   if(fallen)Again();
   }
  }
+ bool fallen;
+ // Only a fall counts: 3 is an error the dock reported itself, large numbers are crashes of Windows' kind.
+ // A dock that the user closed or ended (0, 1, -1) stays closed, and so does one that is being updated.
+ bool Fell(){try{int code=parent.ExitCode;return code==3||code<-1000;}catch{return false;}}
+ // At most two starts in ten minutes, so a dock that cannot run does not come back endlessly.
+ void Again(){
+  try{
+   string file=Paths.Data+"restarts";var now=DateTime.UtcNow;var recent=File.Exists(file)?File.ReadAllLines(file).Select(l=>{DateTime t;return DateTime.TryParse(l,null,System.Globalization.DateTimeStyles.RoundtripKind,out t)?t:DateTime.MinValue;}).Where(t=>(now-t).TotalMinutes<10).ToList():new List<DateTime>();
+   if(recent.Count>=2){Log.Write("the dock keeps falling, it is not started again");return;}
+   recent.Add(now);File.WriteAllLines(file,recent.Select(t=>t.ToString("o")));Log.Write("starting the dock again");
+#if TEST
+   File.WriteAllText(Paths.Data+"again",recent.Count.ToString());
+#else
+   Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+Paths.Root+"LunaDock.exe\"");
+#endif
+  }catch(Exception ex){Log.Write("the dock was not started again: "+ex.GetType().Name);}}
  string ExitCode(){try{return parent.ExitCode.ToString();}catch{return "unknown";}}
 
  // Counts only time in which this process was running, so sleep never looks like a hang.

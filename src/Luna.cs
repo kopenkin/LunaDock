@@ -20,13 +20,21 @@ partial class Luna:Window{
  static List<string[]> pins=new List<string[]>();
  static List<Luna> bars=new List<Luna>();
  static Options opt;static Studio studio;static string layout="";
- static string Layout(){return String.Join("|",Screen.AllScreens.Select(s=>s.DeviceName+s.Bounds+s.WorkingArea));}
+ static string Layout(){return String.Join("|",Displays().Select(s=>s.DeviceName+s.Bounds+s.WorkingArea));}
+#if TEST
+ static Func<Screen[]> pretend;
+#endif
+ static Screen[] Displays(){
+#if TEST
+  if(pretend!=null)return pretend();
+#endif
+  return Screen.AllScreens;}
 
  // Existing windows are kept. Only a change of monitors creates or closes one.
  static void Refresh(bool restyle=false){
   ConfigureMotion();dirty=true;Sample();layout=Layout();
   var old=bars.ToList();var next=new List<Luna>();var list=AllItems();var photos=new Dictionary<Luna,Image>();
-  foreach(var s in Screen.AllScreens){
+  foreach(var s in Displays()){
    if(opt.Primary&&!s.Primary)continue;
    var b=old.FirstOrDefault(o=>o.screen.DeviceName==s.DeviceName);
    if(b==null){b=new Luna(s);b.Show();}
@@ -58,7 +66,7 @@ partial class Luna:Window{
   using(var single=new Mutex(true,@"Local\LunaDock"+suffix,out first))
   using(var request=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\LunaDock_Options"+suffix)){
    if(!first){request.Set();return;}
-   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Endure(app);
    try{
     testing=proof;
     opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();
@@ -79,16 +87,28 @@ partial class Luna:Window{
      foreach(var b in bars)Log.Write(b.screen.DeviceName+" tiles="+b.items.Count+" glass="+(b.glass.Count(g=>g.enabled)+(b.statusGlass!=null&&b.statusGlass.enabled?1:0))+" clock="+(b.status!=null&&b.status.IsVisible));
     }));
     app.Run();
-   }catch(Exception ex){Log.Write("stopped by an error: "+ex);Environment.ExitCode=1;}
+   }catch(Exception ex){Log.Write("stopped by an error: "+ex);Environment.ExitCode=Fallen;}
    finally{Unlisten();StopMotion();Release();if(pulse!=null)pulse.Dispose();}
   }
  }
  static int beat;
+ // One failed step of a timer or a click is written down and forgotten. Many in a row mean that the
+ // dock is broken: it ends, the taskbar returns and the guard starts it again.
+ public const int Fallen=3;static readonly Queue<DateTime> slips=new Queue<DateTime>();
+ static bool Slip(Exception ex){
+  var now=DateTime.UtcNow;
+  while(slips.Count>0&&(now-slips.Peek()).TotalSeconds>60)slips.Dequeue();slips.Enqueue(now);
+  if(slips.Count<=5)Log.Write("continued after an error: "+ex);return slips.Count<20&&!(ex is OutOfMemoryException);}
+ static void Endure(Application app){
+  app.DispatcherUnhandledException+=(o,e)=>{if(app.Dispatcher.HasShutdownStarted||Slip(e.Exception))e.Handled=true;};
+  AppDomain.CurrentDomain.UnhandledException+=(o,e)=>Log.Write("fatal error: "+e.ExceptionObject);}
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
   CheckGuard();WatchLanguage();WatchCaps();WatchLook();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}
+  // A drag whose end was never reported (the screen was locked, say) must not hold the dock forever.
+  foreach(var b in bars)if(b.grab==null||(GetAsyncKeyState(1)&0x8000)!=0)b.orphan=0;else if(++b.orphan>2){b.orphan=0;var held=b.items.IndexOf(b.grab);if(held>=0)b.Release(b.grab,b.buttons[held]);b.grab=null;b.dragging=false;}
   if(bars.Any(b=>b.Busy))return;
   if(layout!=Layout()){Refresh();return;}
   if(dirty||(DateTime.UtcNow-sampled).TotalSeconds>10)Pump();
@@ -130,7 +150,7 @@ partial class Luna:Window{
 #if TEST
  List<long> drawTimes=new List<long>();
 #endif
- bool Busy{get{return grab!=null||menu;}}
+ int orphan;bool Busy{get{return grab!=null||menu;}}
 
  Luna(Screen s){
   screen=s;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;
