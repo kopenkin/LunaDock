@@ -166,16 +166,7 @@ partial class Luna{
  string[] titles={"Оформление","Поведение","Фишки","Ярлыки","Windows","Профили"};int[] ids={0,1,5,2,3,4};
  for(int j=0;j<6;j++){int n=ids[j];var btn=Btn(titles[j],delegate{page=n;Rebuild();scroll.ScrollToTop();},page==n,101);btn.FontSize=12.5;btn.Padding=new Thickness(4,7,4,7);btn.Margin=new Thickness(0,0,5.6,0);tabs.Children.Add(btn);}
  if(page==0){
- Choices("Панель",new[]{"Единая","Островки"},opt.Split?1:0,n=>opt.Split=n==1);
- Choices("Цвет",new[]{"Графит","Светлый","Сирень"},opt.Theme,n=>opt.Theme=n);
- Range("Размер значков",opt.Size,34,76," пкс",n=>opt.Size=n);
- Range("Между значками",opt.Gap,5,22," пкс",n=>opt.Gap=n);
- Toggle("Увеличивать при наведении",opt.Magnify,n=>{opt.Magnify=n;if(n&&opt.Zoom==0)opt.Zoom=22;});
- if(opt.Magnify)Range("Увеличение",opt.Zoom,1,40," пкс",n=>opt.Zoom=n);
- Range("Отступ от края",opt.Inset,3,36," пкс",n=>opt.Inset=n);
- Range("Непрозрачность",opt.Opacity,20,100," %",n=>opt.Opacity=n);
- Range("Скругление",opt.Round,0,100," %",n=>opt.Round=n);
- Range("Тень",opt.Shade,0,80," %",n=>opt.Shade=n);
+ LookPage();
  }else if(page==1){
  Choices("Край экрана",new[]{"Снизу","Сверху","Слева","Справа"},opt.Edge,n=>opt.Edge=n);
  Choices("Выравнивание",opt.Edge<2?new[]{"Слева","По центру","Справа"}:new[]{"Сверху","По центру","Снизу"},opt.Align,n=>opt.Align=n);
@@ -222,7 +213,76 @@ partial class Luna{
  void Guarded(Action a){try{a();}catch(Exception ex){Log.Write("profile: "+ex.GetType().Name);MessageBox.Show(this,ex.Message,"Luna Dock");}}
  // Reads the replaced files again, the same way as at start.
  static void Reload(){
-  opt=Profile.LoadOptions();pins=Profile.LoadPins();cache.Clear();Signal("Reload");Refresh(true);if(studio!=null)studio.Rebuild();}
+  opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();cache.Clear();OwnIcons.Forget();Signal("Reload");Refresh(true);if(studio!=null)studio.Rebuild();}
+ void Head(string text){var h=Label(text,12.5,muted,true);h.Margin=new Thickness(6,body.Children.Count==0?0:12,0,7);body.Children.Add(h);}
+ void Swatches(string name,string current,Action<string> action){
+  var line=new StackPanel{Orientation=Orientation.Horizontal};
+  foreach(string color in new[]{"#AC98FF","#0A84FF","#32D2C9","#34C759","#FFCC00","#FF9500","#FF453A","#FF4FD8","#2B3A55","#1C1C1E"}){
+   string c=color;bool on=String.Equals(current,c,StringComparison.OrdinalIgnoreCase);var ring=new Border{Width=28,Height=28,CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(2),BorderBrush=on?Paint(white):Brushes.Transparent,Cursor=Cursors.Hand,Margin=new Thickness(1,0,1,0),Background=Brushes.Transparent};
+   ring.Child=new Border{CornerRadius=new CornerRadius(10),Width=20,Height=20,Background=Paint(c),BorderThickness=new Thickness(1),BorderBrush=Paint("#40FFFFFF")};AutomationProperties.SetName(ring,c);
+   ring.MouseLeftButtonUp+=delegate{action(c);Change(true);Rebuild();};line.Children.Add(ring);}
+  var more=Btn("Другой…",()=>{using(var d=new System.Windows.Forms.ColorDialog{FullOpen=true}){var now=Parse(current,"#AC98FF");d.Color=System.Drawing.Color.FromArgb(now.R,now.G,now.B);if(d.ShowDialog()==System.Windows.Forms.DialogResult.OK){action("#"+d.Color.R.ToString("X2")+d.Color.G.ToString("X2")+d.Color.B.ToString("X2"));Change(true);Rebuild();}}},false,84);more.Margin=new Thickness(8,0,0,0);line.Children.Add(more);
+  Row(name,line);}
+ // A small dock drawn with the options of the style.
+ static FrameworkElement Sample(Options look){
+  var real=opt;var c=new Canvas{Width=116,Height=62,Background=Fade("#6B5BB8","#E79AA0")};
+  try{
+   var o=new Options();CopyLook(look,o);o.Size=real.Size;opt=o;
+   var plate=Plate(40);plate.Width=100;At(c,plate,8,12);
+   var three=new[]{StartTile}.Concat(pins.Where(p=>!IsGroup(p)).Take(2)).ToList();
+   for(int i=0;i<three.Count;i++){At(c,Tile(three[i],23),16+i*30,18);var d=Box(2,null);Shape(d,i==1&&o.ActiveAccent?FrontColor:DotColor);d.Width=o.Mark==1?4:11;d.Height=o.Mark==1?4:2.4;if(i>0)At(c,d,16+i*30+11.5-d.Width/2,45);}
+  }finally{opt=real;}
+  c.Clip=new RectangleGeometry(new Rect(0,0,116,62),11,11);return c;}
+ void StyleCards(){
+  var line=new UniformGrid{Columns=5,Margin=new Thickness(0,0,0,2)};
+  foreach(var style in Styles){
+   var s=style;var look=Styled(s);bool on=SameLook(look,opt);
+   var card=new Border{CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(2),BorderBrush=on?Paint(purple):Brushes.Transparent,Padding=new Thickness(1),Cursor=Cursors.Hand,Background=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Center};
+   var stack=new StackPanel();stack.Children.Add(Sample(look));var t=Label(s.Name,12.5,on?white:muted,true);t.HorizontalAlignment=HorizontalAlignment.Center;t.Margin=new Thickness(0,5,0,3);stack.Children.Add(t);card.Child=stack;AutomationProperties.SetName(card,"Стиль "+s.Name);
+   card.MouseLeftButtonUp+=delegate{Wear(s);Change(true);Rebuild();};line.Children.Add(card);}
+  body.Children.Add(line);
+  if(HasMine&&!SameLook(Options.Load(MineFolder),opt)){var back=Btn("Вернуть мой вид",()=>{WearMine();Change(true);Rebuild();},false,150);back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(4,6,0,0);body.Children.Add(back);}
+ }
+ void LookPage(){
+  Head("Готовые стили");StyleCards();
+  Head("Цвет");
+  int kind=opt.Auto==1?3:opt.Auto==2?4:opt.Theme;
+  Choices("Тема",new[]{"Графит","Светлый","Сирень","Windows","Свой"},kind,n=>{opt.Auto=n==3?1:n==4?2:0;if(n<3)opt.Theme=n;FollowTheme();});
+  if(opt.Auto==2)Swatches("Цвет дока",opt.Tint,c=>{opt.Tint=c;FollowTheme();});
+  Choices("Акцент",new[]{"Обычный","Windows","Обложка","Свой"},opt.Accent,n=>opt.Accent=n);
+  if(opt.Accent==3)Swatches("Цвет акцента",opt.AccentColor,c=>opt.AccentColor=c);
+  Range("Непрозрачность",opt.Opacity,20,100," %",n=>opt.Opacity=n);
+  Head("Форма");
+  Choices("Панель",new[]{"Единая","Островки"},opt.Split?1:0,n=>opt.Split=n==1);
+  Range("Скругление",opt.Round,0,100," %",n=>opt.Round=n);
+  Range("Тень",opt.Shade,0,80," %",n=>opt.Shade=n);
+  Range("Отступ от края",opt.Inset,3,36," пкс",n=>opt.Inset=n);
+  Choices("Снег",new[]{"Выкл","На праздники","Всегда"},opt.Snow,n=>opt.Snow=n);
+  Head("Значки");
+  Choices("Вид",new[]{"На плитке","Без плитки"},opt.Tiles,n=>opt.Tiles=n);
+  Range("Размер",opt.Size,34,76," пкс",n=>opt.Size=n);
+  if(System.Windows.Forms.Screen.AllScreens.Length>1)Range("Размер на втором мониторе",opt.OtherSize,50,150," %",n=>opt.OtherSize=n);
+  Range("Между значками",opt.Gap,5,22," пкс",n=>opt.Gap=n);
+  Toggle("Подписи под значками",opt.Labels,n=>opt.Labels=n);
+  Toggle("Увеличивать при наведении",opt.Magnify,n=>{opt.Magnify=n;if(n&&opt.Zoom==0)opt.Zoom=22;});
+  if(opt.Magnify)Range("Увеличение",opt.Zoom,1,40," пкс",n=>opt.Zoom=n);
+  Choices("Отметка открытых",new[]{"Линия","Точка","Свечение"},opt.Mark,n=>opt.Mark=n);
+  Toggle("Активное приложение цветом акцента",opt.ActiveAccent,n=>opt.ActiveAccent=n);
+  Toggle("Черта перед незакреплёнными",opt.Divider,n=>opt.Divider=n);
+  Head("Движение и миниатюры");
+  Choices("Скорость анимаций",new[]{"Спокойно","Обычно","Быстро","Сразу"},opt.Speed,n=>opt.Speed=n);
+  Choices("Размер миниатюр",new[]{"Мелкие","Обычные","Крупные"},opt.PeekSize,n=>opt.PeekSize=n);
+  if(!opt.Clock)return;
+  Head("Правый блок");
+  Toggle("Секунды на часах",opt.ClockSeconds,n=>opt.ClockSeconds=n);
+  Toggle("Дата под часами",!opt.HideDate,n=>opt.HideDate=!n);
+  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук и яркость"},{"bell","Уведомления"},{"clock","Часы"},{"gear","Настройки"}};
+  var order=Status.Order();
+  for(int i=0;i<order.Count;i++){
+   int at=i;string id=order[i];var line=new StackPanel{Orientation=Orientation.Horizontal};
+   for(int dir=-1;dir<=1;dir+=2){int to=at+dir;var move=Btn(dir<0?"←":"→",()=>{order.RemoveAt(at);order.Insert(to,id);opt.Block=String.Join(",",order);Change(true);Rebuild();},false,36);move.IsEnabled=to>=0&&to<order.Count;if(!move.IsEnabled)move.Opacity=.25;move.Margin=new Thickness(0,0,6,0);line.Children.Add(move);}
+   bool on=Status.Visible(id);line.Children.Add(Btn(on?"Вкл":"Выкл",()=>{if(id=="bell"){opt.Bell=!on;if(opt.Bell)Notices.Start();}var h=(opt.BlockHidden??"").Split(',').Where(x=>x.Length>0&&x!=id).ToList();if(on&&id!="bell")h.Add(id);opt.BlockHidden=String.Join(",",h);Change(true);Rebuild();},on,70));Row(names[id],line);}
+ }
  void TrickPage(){
   Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
   Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);

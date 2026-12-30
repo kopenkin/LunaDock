@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -36,9 +37,13 @@ partial class Luna {
    return text;}
  }
  partial class Status : Window {
-  static double width{get{return opt.Bell?366:326;}}
+  static readonly Dictionary<string,double> widths=new Dictionary<string,double>{{"tray",39},{"lang",41},{"net",40},{"sound",40},{"bell",40},{"clock",83},{"gear",39}};
+  // Order chosen by the user. Unknown names are dropped, missing ones come back at the end.
+  public static List<string> Order(){var l=(opt.Block??"").Split(',').Where(widths.ContainsKey).Distinct().ToList();l.AddRange(widths.Keys.Where(k=>!l.Contains(k)));return l;}
+  public static bool Visible(string id){return (id!="bell"||opt.Bell)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
+  static double width{get{return 44+Order().Where(Visible).Sum(k=>widths[k]);}}
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
-  Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
+  FrameworkElement snow;Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
   Border plate;double PanelOffset{get{return Width-334;}}
   TextBlock time,date,lang,net;
   Popup calendar;
@@ -72,9 +77,11 @@ partial class Luna {
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
    if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
    // The contents are rebuilt only when their appearance changes.
-   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+host.scale;
+   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
-   plate=Plate(h);plate.Width=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;
+   plate=Plate(h);plate.Width=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
+   if(Snowing){snow=SnowCap(5,Used);snow.Height=17;snow.VerticalAlignment=VerticalAlignment.Top;snow.HorizontalAlignment=HorizontalAlignment.Right;double round=h*opt.Round/200.0*.6;snow.Margin=new Thickness(0,2,8+round,0);snow.Width=Math.Max(10,Used-2*round);holder.Children.Add(snow);}
+   var parts=new Dictionary<string,UIElement>();lang=null;net=null;time=null;date=null;mark=null;bellMark=null;volume=null;
    var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};plate.Child=row;
    var arrow=ControlBox(Glyph("\uE70E"),39,"Скрытые значки Windows",delegate{});
    bool hadTray=false;
@@ -82,24 +89,27 @@ partial class Luna {
    arrow.MouseLeftButtonUp+=delegate{
     var pt=arrow.PointToScreen(new Point(arrow.ActualWidth/2,0));
     Tray(host.screen.Bounds,(int)pt.X,(int)((Top+6)*host.scale),hadTray);hadTray=false;};
-   if(opt.Media)row.Children.Add(MediaButtons());else mediaBox=null;
-   row.Children.Add(arrow);
+   parts["tray"]=arrow;
    lang=Label("",14,ink,true);
-   row.Children.Add(ControlBox(lang,41,"Параметры клавиатуры",()=>Open("ms-settings:typing")));
+   parts["lang"]=ControlBox(lang,41,"Параметры клавиатуры",()=>Open("ms-settings:typing"));
    net=Glyph("\uE839");if(opt.NetSpeed){net=Label("",9.5,ink,true);net.TextAlignment=TextAlignment.Right;net.LineHeight=12;net.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;}
-   row.Children.Add(ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status")));
-   row.Children.Add(VolumeButton());if(opt.Bell)row.Children.Add(BellButton());else bellMark=null;
-   var divider=Box(1,Paint(light?"#45000000":"#50FFFFFF"));divider.Width=1;divider.Height=28;divider.Margin=new Thickness(6,0,6,0);row.Children.Add(divider);
+   parts["net"]=ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status"));
+   if(Visible("sound"))parts["sound"]=VolumeButton();if(Visible("bell"))parts["bell"]=BellButton();
+   var divider=Box(1,Paint(light?"#45000000":"#50FFFFFF"));divider.Width=1;divider.Height=28;divider.Margin=new Thickness(6,0,6,0);
    var clock=new StackPanel();
    time=Label("",22,ink,true);date=Label("",11.5,secondary,true);
    time.TextAlignment=date.TextAlignment=TextAlignment.Center;
    time.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;time.LineHeight=26;
    time.RenderTransformOrigin=new Point(.5,.5);
    clock.Children.Add(time);clock.Children.Add(date);
-   row.Children.Add(ControlBox(clock,83,"Календарь",()=>CalendarView(clock)));
+   parts["clock"]=ControlBox(clock,83,"Календарь",()=>CalendarView(clock));
    var gear=new Grid();gear.Children.Add(Glyph("\uE713"));
    mark=Box(4,Paint(AttentionColor));mark.Width=mark.Height=8;mark.HorizontalAlignment=HorizontalAlignment.Right;mark.VerticalAlignment=VerticalAlignment.Top;mark.IsHitTestVisible=false;gear.Children.Add(mark);UpdateMark();
-   row.Children.Add(ControlBox(gear,39,"Настройки Luna Dock",Settings));
+   parts["gear"]=ControlBox(gear,39,"Настройки Luna Dock",Settings);
+   if(opt.HideDate)date.Visibility=Visibility.Collapsed;
+   if(opt.Media)row.Children.Add(MediaButtons());else mediaBox=null;
+   var shown=Order().Where(Visible).ToList();
+   foreach(string id in shown){if(id=="clock"&&shown[0]!=id)row.Children.Add(divider);row.Children.Add(parts[id]);}
    Tick();MediaChanged();
   }
   void CalendarView(FrameworkElement anchor){
@@ -119,8 +129,8 @@ partial class Luna {
     foreach(string wd in new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}){var label=Label(wd,12,secondary,true);label.TextAlignment=TextAlignment.Center;label.Height=25;cells.Children.Add(label);}
     var start=month.AddDays(-(((int)month.DayOfWeek+6)%7));
     for(int i=0;i<42;i++){var dt=start.AddDays(i);bool today=dt==DateTime.Today;
-     var cell=Box(11,today?Paint("#BBAAFF"):Brushes.Transparent);cell.Width=32;cell.Height=30;cell.Margin=new Thickness(1);
-     var label=Label(dt.Day.ToString(),13,today?"#1D1539":ink,today);label.TextAlignment=TextAlignment.Center;
+     var cell=Box(11,today?Paint(opt.Accent==0?"#BBAAFF":Accent):Brushes.Transparent);cell.Width=32;cell.Height=30;cell.Margin=new Thickness(1);
+     var label=Label(dt.Day.ToString(),13,today?opt.Accent==0?"#1D1539":OnAccent:ink,today);label.TextAlignment=TextAlignment.Center;
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
     stack.Children.Add(cells);
    };draw();redrawCalendar=draw;Weather.Ask();
@@ -148,9 +158,10 @@ partial class Luna {
    return fmt.BuildGeometry(new Point(-fmt.Width/2,0)).Bounds;
   }
   public void SetClock(DateTime now){
-   string value=now.ToString("HH:mm",ru),day=now.ToString("ddd, d MMM",ru).TrimEnd('.');
+   string value=now.ToString(opt.ClockSeconds?"HH:mm:ss":"HH:mm",ru),day=now.ToString("ddd, d MMM",ru).TrimEnd('.');
    if(time.Text==value&&date.Text==day)return;
    time.Text=value;date.Text=day;
+   if(opt.HideDate||opt.ClockSeconds){time.FontSize=opt.ClockSeconds?opt.HideDate?19:17.5:25;time.RenderTransform=Transform.Identity;return;}
    var target=ClockInk(date);
    time.FontSize=Math.Max(19,Math.Min(23,target.Width/2.42));
    var digits=ClockInk(time);

@@ -8,7 +8,7 @@ using System.Windows.Media;
 partial class Luna{
  const string Xaml="xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
  static ResourceDictionary MenuLook(){
-  bool light=opt.Theme==1;string back=light?"#F7F8FD":opt.Theme==2?"#302653":"#272834",ink=light?"#20263B":"#F5F5FC",hover=light?"#16000000":"#24FFFFFF",line=light?"#22000000":"#2EFFFFFF";
+  bool light=opt.Theme==1;string back=Back("#F7F8FD","#302653","#272834"),ink=light?"#20263B":"#F5F5FC",hover=light?"#16000000":"#24FFFFFF",line=light?"#22000000":"#2EFFFFFF";
   return (ResourceDictionary)XamlReader.Parse(@"<ResourceDictionary "+Xaml+@">
  <Style TargetType='ContextMenu'><Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='HasDropShadow' Value='False'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>
   <Border Margin='8' Padding='6' CornerRadius='13' Background='"+back+@"' BorderBrush='"+line+@"' BorderThickness='1'><Border.Effect><DropShadowEffect BlurRadius='9' ShadowDepth='2' Opacity='.35' Direction='270'/></Border.Effect>

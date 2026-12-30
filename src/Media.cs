@@ -15,7 +15,7 @@ using PlaybackStatus=Windows.Media.Control.GlobalSystemMediaTransportControlsSes
 partial class Luna{
  static class Media{
   public sealed class State{
-   public bool Active,Playing,CanNext,CanPrevious,CanSeek;public string Title="",Artist="",App="";public BitmapSource Art;
+   public bool Active,Playing,CanNext,CanPrevious,CanSeek;public string Title="",Artist="",App="";public BitmapSource Art;public System.Windows.Media.Color? Tone;
    public double Length,Position;public long Stamp;public DateTime Since;
    // Programs report the position rarely, so it is continued between the reports.
    public double Second{get{var p=Position+(Playing?(Stopwatch.GetTimestamp()-Stamp)/(double)Stopwatch.Frequency:0);return Length>0?Math.Min(Length,p):p;}}
@@ -64,11 +64,11 @@ partial class Luna{
     if(session!=null){session.MediaPropertiesChanged+=TitleChanged;session.PlaybackInfoChanged+=PlaybackChanged;session.TimelinePropertiesChanged+=TimeChanged;}
    }
    if(session==null){if(Now.Active)Publish(new State());return;}
-   var old=Now;var next=new State{Title=old.Title,Artist=old.Artist,App=old.App,Art=old.Art};
+   var old=Now;var next=new State{Title=old.Title,Artist=old.Artist,App=old.App,Art=old.Art,Tone=old.Tone};
    if(newTitle){
     newTitle=false;var p=Wait(session.TryGetMediaPropertiesAsync());
     bool same=p.Title==old.Title&&p.Artist==old.Artist;next.Title=p.Title??"";next.Artist=p.Artist??"";
-    var art=Picture(p.Thumbnail);next.Art=art??(same?old.Art:null);next.App=AppName(session.SourceAppUserModelId);
+    var art=Picture(p.Thumbnail);next.Art=art??(same?old.Art:null);next.Tone=ToneOf(next.Art);next.App=AppName(session.SourceAppUserModelId);
    }
    var info=session.GetPlaybackInfo();var time=session.GetTimelineProperties();
    next.Playing=info.PlaybackStatus==PlaybackStatus.Playing;

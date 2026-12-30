@@ -18,14 +18,14 @@ partial class Luna{
   string name=IsFolder(p)||IsBin(p)?"-explorer":NameFor(p);var tile=buttons[k];Land(tile);
   var move=new TranslateTransform();tile.RenderTransform=move;var j=new Jumping{tile=tile,move=move,name=name,known=new HashSet<IntPtr>(tracked),upright=!vertical};jumping.Add(j);
   double height=(reverse?1:-1)*Math.Min(12,opt.Inset+opt.Zoom+8);
-  var a=new DoubleAnimation(0,height,TimeSpan.FromMilliseconds(300)){AutoReverse=true,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},RepeatBehavior=new RepeatBehavior(TimeSpan.FromSeconds(6)),FillBehavior=FillBehavior.Stop};
+  var a=new DoubleAnimation(0,height,TimeSpan.FromMilliseconds(Math.Max(120,300/Math.Min(Pace,1.8)))){AutoReverse=true,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},RepeatBehavior=new RepeatBehavior(TimeSpan.FromSeconds(6)),FillBehavior=FillBehavior.Stop};
   a.Completed+=delegate{jumping.Remove(j);};
   move.BeginAnimation(vertical?TranslateTransform.XProperty:TranslateTransform.YProperty,a);
  }
  static void Land(FrameworkElement tile){foreach(var j in jumping.Where(x=>x.tile==tile).ToList())Land(j);}
  static void Land(Jumping j){
   jumping.Remove(j);var property=j.upright?TranslateTransform.YProperty:TranslateTransform.XProperty;
-  double now=(double)j.move.GetValue(property);j.move.BeginAnimation(property,new DoubleAnimation(now,0,TimeSpan.FromMilliseconds(140)){FillBehavior=FillBehavior.Stop});}
+  double now=(double)j.move.GetValue(property);j.move.BeginAnimation(property,new DoubleAnimation(now,0,Time(140)){FillBehavior=FillBehavior.Stop});}
  static void LandOpened(){
   foreach(var j in jumping.ToList()){List<IntPtr> l;if(windows.TryGetValue(j.name,out l)&&l.Any(h=>!j.known.Contains(h)))Land(j);}}
 

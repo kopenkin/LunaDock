@@ -83,7 +83,7 @@ sealed class WorkAreas{
   return 0;
  }
 
- public void Update(bool enabled,bool replace,bool primary,bool clock,int edge,int height){
+ public void Update(bool enabled,bool replace,bool primary,bool clock,int edge,int height,int elsewhere=0){
   long now=time.ElapsedMilliseconds;
   if(!enabled){if(bars.Count>0)Clear();applied="";attempts=0;return;}
   if(checkAt>=0&&now>=checkAt){
@@ -97,12 +97,12 @@ sealed class WorkAreas{
   }
   if(now<retryAt&&applied=="")return;
   var monitors=Monitors().Where(m=>!primary||(m.Value.flags&1)!=0).ToList();
-  string key=replace+"|"+clock+"|"+edge+"|"+height+"|"+String.Join(";",monitors.Select(m=>{
+  string key=replace+"|"+clock+"|"+edge+"|"+height+"|"+elsewhere+"|"+String.Join(";",monitors.Select(m=>{
    var b=m.Value.bounds;return b.l+","+b.t+","+b.r+","+b.b+"@"+Dpi(m.Key)+"+"+(replace?0:Taskbar(b));}));
   if(key==applied)return;
   Clear();
   foreach(var m in monitors){
-   var b=m.Value.bounds;int pixels=(int)Math.Round(height*Dpi(m.Key)/96.0),tray=replace?0:Taskbar(b);
+   var b=m.Value.bounds;int pixels=(int)Math.Round((height+((m.Value.flags&1)!=0?0:elsewhere))*Dpi(m.Key)/96.0),tray=replace?0:Taskbar(b);
    bars.Add(new Bar(this,m.Key,b,pixels+(edge==3?tray:0),edge));
    if(edge!=3&&clock)bars.Add(new Bar(this,m.Key,b,pixels+tray,3));
   }

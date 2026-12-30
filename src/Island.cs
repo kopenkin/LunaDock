@@ -19,12 +19,14 @@ partial class Luna{
  // Middle is the place of the capsule along the edge, in the units of the window. Level from 0 to 1, or less than 0 for none.
  void Say(string key,FrameworkElement face,string text,string detail,double level,double middle=-1,Action click=null){
   if(!opt.Island||parked||full||peek!=null||folder!=null)return;
+  if(island!=null&&island.Colors!=Accent+Back("#F4F6FD","#302653","#272834")){island.Close();island=null;}
   if(island==null)island=new Island(this);island.Tell(key,face,text,detail,level,middle<0?mid:middle,click);}
 
  sealed class Island:Window{
   const double Wide=520,High=78;
   readonly Luna owner;readonly Border pill,face;readonly TextBlock text,detail,number;readonly Border rail,fill;readonly ScaleTransform scale=new ScaleTransform(.4,.4);
   readonly DispatcherTimer timer=new DispatcherTimer();string shown="";Action click;double last=-1;
+  public readonly string Colors=Accent+Back("#F4F6FD","#302653","#272834");
   public string Text{get{return text.Text;}}public string Number{get{return number.Text;}}public bool Shown{get{return shown!="";}}public string Key{get{return shown;}}
   public Island(Luna host){
    owner=host;Title="Luna Dock · Капсула";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;
@@ -37,7 +39,7 @@ partial class Luna{
    text=Label("",13.5,ink,true);text.MaxWidth=300;text.TextTrimming=TextTrimming.CharacterEllipsis;words.Children.Add(text);
    detail=Label("",11.5,opt.Theme==1?"#475170":"#C9CCDF");detail.MaxWidth=300;detail.TextTrimming=TextTrimming.CharacterEllipsis;words.Children.Add(detail);
    rail=Box(3,Paint(opt.Theme==1?"#C9CFDF":"#4A4C5C"));rail.Width=130;rail.Height=6;rail.Margin=new Thickness(14,0,0,0);rail.VerticalAlignment=VerticalAlignment.Center;
-   fill=Box(3,Paint(opt.Theme==1?"#7B5CF0":"#B3A5FF"));fill.HorizontalAlignment=HorizontalAlignment.Left;fill.Width=0;rail.Child=fill;row.Children.Add(rail);
+   fill=Box(3,Paint(Accent));fill.HorizontalAlignment=HorizontalAlignment.Left;fill.Width=0;rail.Child=fill;row.Children.Add(rail);
    number=Label("",13,ink,true);number.Width=42;number.TextAlignment=TextAlignment.Right;row.Children.Add(number);
    Content=new Grid{Children={pill}};
    SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
@@ -67,7 +69,7 @@ partial class Luna{
    if(Left!=x)Left=x;if(Top!=y)Top=y;
   }
   void Grow(double size,double opacity,bool open){
-   bool move=SystemParameters.ClientAreaAnimation;var time=TimeSpan.FromMilliseconds(!move?1:open?330:170);
+   bool move=SystemParameters.ClientAreaAnimation;var time=Time(!move?1:open?330:170);
    var ease=open?(IEasingFunction)new BackEase{Amplitude=.45,EasingMode=EasingMode.EaseOut}:new QuadraticEase{EasingMode=EasingMode.EaseIn};
    var a=new DoubleAnimation(size,time){EasingFunction=ease};
    scale.BeginAnimation(ScaleTransform.ScaleXProperty,a);scale.BeginAnimation(ScaleTransform.ScaleYProperty,a);

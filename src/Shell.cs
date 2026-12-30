@@ -144,7 +144,7 @@ sealed class Guard:IDisposable{
  readonly Process parent;readonly Pulse pulse;readonly Ears ears;readonly WorkAreas areas;
  readonly EventWaitHandle stop,reload,safeRequest;readonly Mutex single;bool owns;
  readonly WinEvent shown;IntPtr hook;int hooked;
- bool replace,reserve=true,primary,clock=true,safe,hung,hiding;int size=52,inset=10,edge=3;
+ bool replace,reserve=true,primary,clock=true,labels,safe,hung,hiding;int size=52,inset=10,edge=3,other=100;
  int lastBeat;long stale,healthy,lastTime;readonly List<long> hangs=new List<long>();
  readonly Stopwatch time=Stopwatch.StartNew();
 
@@ -225,7 +225,7 @@ sealed class Guard:IDisposable{
    areas.Clear();GiveBack();
   }
   pulse.Mode=safe?Pulse.Safe:hung?Pulse.Suspended:active&&replace?Pulse.Replacing:Pulse.Normal;
-  areas.Update(active&&reserve,replace,primary,clock,edge,size+inset+32);
+  areas.Update(active&&reserve,replace,primary,clock,edge,size+inset+32+(labels&&(edge==1||edge==3)?14:0),(int)Math.Round(size*(Math.Max(50,Math.Min(150,other))/100.0-1)));
  }
  void GiveBack(){
   bool done=Shell.Restore(2500);
@@ -265,7 +265,7 @@ sealed class Guard:IDisposable{
    using(var input=File.Open(Paths.Data+"style.xml",FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))x.Load(input);
   }catch(Exception ex){Log.Write("settings not read, keeping the current ones: "+ex.GetType().Name);return;}
   replace=Flag(x,"Replace",false);reserve=Flag(x,"Reserve",true);primary=Flag(x,"Primary",false);clock=Flag(x,"Clock",true);
-  size=Number(x,"Size",52);inset=Number(x,"Inset",10);
+  size=Number(x,"Size",52);inset=Number(x,"Inset",10);labels=Flag(x,"Labels",false);other=Number(x,"OtherSize",100);
   edge=new[]{3,1,0,2}[Math.Max(0,Math.Min(3,Number(x,"Edge",0)))];
  }
  static int Number(XmlDocument x,string key,int def){int n;var v=x.SelectSingleNode("/Options/"+key);return v!=null&&int.TryParse(v.InnerText,out n)?n:def;}

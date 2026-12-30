@@ -35,6 +35,7 @@ partial class Luna{
    if(mediaBox==null)return false;
    bool shown=MediaShown;var s=Media.Now;
    var want=shown?Visibility.Visible:Visibility.Collapsed;bool resized=mediaBox.Visibility!=want||plate.Width!=Used;
+   if(snow!=null&&plate.Width!=Used)snow.Width=Math.Max(10,snow.Width+Used-plate.Width);
    mediaBox.Visibility=want;plate.Width=Used;
    if(shown){Paste(cover,16);string g=s.Playing?"\uE769":"\uE768";if(playGlyph.Text!=g)playGlyph.Text=g;}
    if(playerOpen){if(!s.Active)player.IsOpen=false;else if(playerSync!=null)playerSync();}
@@ -59,7 +60,7 @@ partial class Luna{
    var app=Label("",11.5,secondary);app.Opacity=.7;app.Margin=new Thickness(0,4,0,0);
    text.Children.Add(title);text.Children.Add(artist);text.Children.Add(app);stack.Children.Add(top);
    var time=new Grid{Margin=new Thickness(0,9,0,0)};
-   var slider=new Slider{Minimum=0,IsMoveToPointEnabled=true,Template=SliderLook(opt.Theme==1?"#C9CFDF":"#494A5A",opt.Theme==1?"#7B5CF0":"#AC98FF")};AutomationProperties.SetName(slider,"Позиция");
+   var slider=new Slider{Minimum=0,IsMoveToPointEnabled=true,Template=SliderLook(opt.Theme==1?"#C9CFDF":"#494A5A",Accent)};AutomationProperties.SetName(slider,"Позиция");
    var past=Label("",11,secondary);past.VerticalAlignment=VerticalAlignment.Top;past.Margin=new Thickness(4,24,0,0);
    var total=Label("",11,secondary);total.VerticalAlignment=VerticalAlignment.Top;total.HorizontalAlignment=HorizontalAlignment.Right;total.Margin=new Thickness(0,24,4,0);
    slider.VerticalAlignment=VerticalAlignment.Top;time.Children.Add(slider);time.Children.Add(past);time.Children.Add(total);stack.Children.Add(time);

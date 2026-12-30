@@ -10,7 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -29,6 +29,7 @@ class Checks{
    if(args[0]=="extras")Luna.ExtraChecks();
    if(args[0]=="update")Luna.UpdateChecks(args.Contains("--online"));
    if(args[0]=="fresh")Luna.FreshChecks();
+   if(args[0]=="looks")Luna.LookChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
   }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
@@ -341,6 +342,60 @@ partial class Luna{
  static void Shot(FrameworkElement e,string name){
   var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(e.ActualWidth),(int)Math.Ceiling(e.ActualHeight),96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(e);
   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+name))png.Save(f);}
+ static void Dress(Luna bar){FollowTheme();bar.ClearTiles();bar.SetItems(AllItems());bar.Place();Wait(60);}
+ public static void LookChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.DotsHere=false;opt.Media=false;opt.Bell=true;OwnIcons.Forget();pins=Profile.LoadPins();
+  // Nothing changes by itself: the look of 3.2 stays.
+  var plain=new Options();Checks.Is(plain.Auto==0&&plain.Accent==0&&plain.Tiles==0&&plain.Mark==0&&plain.Snow==0&&plain.Speed==1&&!plain.ActiveAccent&&!plain.Labels,"every new setting is off until chosen");
+  opt.Theme=0;Checks.Is(Accent=="#AC98FF"&&Back("a","b","c")=="c","usual colours are the same as before");
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);double height=bar.ph,used=bar.status.Used;
+  running["msedge"]=running["Discord"]=running["Telegram"]=new IntPtr(1);windows["Discord"]=new List<IntPtr>{GetForegroundWindow()};
+  Action<string> photo=name=>{bar.Check();bar.Draw();Wait(40);var c=new System.Windows.Controls.Canvas{Width=1180,Height=112,Background=Fade("#6B5BB8","#E79AA0")};
+   var a=new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.Width,(int)bar.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);a.Render(bar.canvas);
+   var f=(FrameworkElement)bar.status.Content;var b=new System.Windows.Media.Imaging.RenderTargetBitmap((int)f.ActualWidth,(int)f.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);b.Render(f);
+   double from=bar.start-14;At(c,new System.Windows.Controls.Image{Source=a},-from,112-bar.Height+2);
+   var side=Box(0,null);side.Width=f.ActualWidth;side.Height=f.ActualHeight;side.Background=new System.Windows.Media.ImageBrush(b);At(c,side,1180-f.ActualWidth,112-bar.Height+2+bar.edge+bar.ph-f.ActualHeight+8);Save(c,name);};
+
+  var mine=new Options();CopyLook(opt,mine);opt.Gap=13;opt.Round=33;var hand=new Options();CopyLook(opt,hand);
+  int k=0;foreach(var s in Styles){Wear(s);Dress(bar);photo("style"+k+++".png");Checks.Is(SameLook(Styled(s),opt)&&bar.panels.Count>0&&bar.buttons.Count==bar.items.Count,"style "+s.Name);}
+  Checks.Is(HasMine,"the look made by hand is put aside");WearMine();Checks.Is(SameLook(opt,hand),"and comes back unchanged");
+  int size=opt.Size;Wear(Styles[4]);Checks.Is(opt.Size==size&&opt.Edge==0,"a style does not touch size and place");CopyLook(mine,opt);Dress(bar);
+
+  opt.Accent=3;opt.AccentColor="#101010";opt.Theme=0;Checks.Is(Light(Parse(Accent,"#000000"))>=.4,"an accent too dark for the panel is made visible: "+Accent);
+  opt.Theme=1;opt.AccentColor="#FFFFCC";Checks.Is(Light(Parse(Accent,"#FFFFFF"))<=.57,"and one too light as well: "+Accent);opt.Theme=0;
+  opt.Accent=1;Checks.Is(WindowsAccent()!=null,"accent of Windows is read: "+Accent);opt.Accent=0;
+  var red=new System.Windows.Media.Imaging.WriteableBitmap(40,40,96,96,System.Windows.Media.PixelFormats.Bgra32,null);var px=new byte[6400];for(int i=0;i<px.Length;i+=4){bool hot=i%16==0;px[i]=(byte)(hot?30:128);px[i+1]=(byte)(hot?40:128);px[i+2]=(byte)(hot?230:128);px[i+3]=255;}red.WritePixels(new Int32Rect(0,0,40,40),px,160,0);
+  var tone=ToneOf(red);Checks.Is(tone!=null&&tone.Value.R>tone.Value.G*2,"the lively colour of a cover is found: "+(tone==null?"-":Hex(tone.Value)));for(int i=0;i<px.Length;i++)px[i]=(byte)(i%4==3?255:128);red.WritePixels(new Int32Rect(0,0,40,40),px,160,0);Checks.Is(ToneOf(red)==null,"a grey cover keeps the usual accent");
+  opt.Auto=2;opt.Tint="#F2E9D8";FollowTheme();bool day=opt.Theme==1;opt.Tint="#14302A";FollowTheme();Checks.Is(day&&opt.Theme==0,"text turns dark on a light colour and light on a dark one");Dress(bar);photo("tint.png");opt.Tint="broken";Dress(bar);Checks.Is(true,"a damaged colour does no harm");opt.Auto=1;FollowTheme();Checks.Is(opt.Theme==(WindowsLight()?1:0),"the theme follows Windows");opt.Auto=0;opt.Theme=0;
+
+  opt.ActiveAccent=true;opt.Accent=3;opt.AccentColor="#FF4FD8";Dress(bar);bar.Check();var front=bar.dots[bar.items.FindIndex(p=>NameFor(p)=="Discord")];var other=bar.dots[bar.items.FindIndex(p=>NameFor(p)=="msedge")];
+  Checks.Is(front.Background.ToString()==Paint(Accent).ToString()&&other.Background.ToString()==Paint(DotColor).ToString(),"only the program in front has the accent");opt.Accent=3;opt.AccentColor="#7A7877";bar.Check();Checks.Is(front.Background.ToString()==Paint("#AC98FF").ToString(),"a grey accent does not dim it");opt.ActiveAccent=false;opt.Accent=0;
+
+  opt.Labels=true;opt.Divider=true;var extra=new[]{"Блокнот",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};bar.ClearTiles();var more=AllItems();more.Insert(more.Count-1,extra);bar.SetItems(more);bar.Place();Wait(80);
+  Checks.Is(bar.captions.Count==bar.items.Count&&bar.ph==height+14,"names under the icons need 14 px");Checks.Is(bar.divider!=null&&bar.divider.IsVisible,"a line stands before the program that is only open");photo("labels.png");
+  double at=System.Windows.Controls.Canvas.GetLeft(bar.divider);int cut=PinOffset+pins.Count;Checks.Is(at>System.Windows.Controls.Canvas.GetLeft(bar.buttons[cut-1])+bar.icon&&at<System.Windows.Controls.Canvas.GetLeft(bar.buttons[cut]),"between the two icons");
+  opt.Labels=false;opt.Divider=false;Dress(bar);Checks.Is(bar.captions.Count==0&&bar.ph==height,"and everything goes back");
+
+  opt.Snow=2;Dress(bar);Checks.Is(bar.caps.Count==bar.panels.Count,"snow lies on the dock");photo("snow.png");opt.Theme=1;opt.Split=true;Dress(bar);photo("snow-light.png");Checks.Is(bar.caps.Count==bar.panels.Count&&bar.panels.Count>1,"on every island");opt.Split=false;opt.Theme=0;
+  int kids=bar.canvas.Children.Count;bar.snowed=default(DateTime);bar.Flakes();Checks.Is(bar.canvas.Children.Count==kids+26,"flakes fall when the pointer comes");Checks.Is(Soon(()=>bar.canvas.Children.Count==kids,6000),"and are gone afterwards");
+  Checks.Is(Holidays(new DateTime(2026,12,31))&&Holidays(new DateTime(2027,1,7))&&!Holidays(new DateTime(2027,3,1)),"holidays end by themselves");opt.Snow=0;Dress(bar);Checks.Is(bar.caps.Count==0,"no snow when switched off");
+
+  opt.Bell=false;Checks.Is(new Status().Used==326,"the block is exactly as wide as in 3.2");opt.Bell=true;
+  opt.Block="gear,clock,sound,net";opt.BlockHidden="lang,tray";Dress(bar);Checks.Is(bar.status.Used==used-80&&Status.Order()[0]=="gear","hidden symbols free their place, order is kept");opt.ClockSeconds=true;Dress(bar);bar.status.SetClock(new DateTime(2026,12,30,22,22,22));photo("block.png");
+  opt.HideDate=true;opt.BlockHidden="tray,lang,net,sound,bell,clock,gear";Dress(bar);bar.status.Tick();Checks.Is(bar.status.Used==44,"even an empty block works");opt.Block="rubbish,,";opt.BlockHidden="";opt.HideDate=opt.ClockSeconds=false;Dress(bar);Checks.Is(bar.status.Used==used,"a damaged order is repaired");
+
+  opt.OtherSize=80;var second=Forms.Screen.AllScreens.FirstOrDefault(x=>!x.Primary);if(second!=null){var two=new Luna(second);two.Opacity=0;two.Show();two.Place();Wait(80);Checks.Is(Math.Abs(two.icon-bar.icon*.8)<.01,"the other monitor has its own size");two.retired=true;two.Close();}opt.OtherSize=100;
+
+  // Icons of one's own
+  string picture=Paths.Data+"own.png";using(var b=new System.Drawing.Bitmap(600,300)){using(var g=System.Drawing.Graphics.FromImage(b))g.Clear(System.Drawing.Color.OrangeRed);b.Save(picture);}
+  var pin=pins[3];OwnIcons.Set(pin,picture);OwnIcons.Set(StartTile,picture);var set=OwnIcons.Of(pin);Checks.Is(set!=null&&set.PixelWidth==256&&set.PixelHeight==128,"a picture is taken and made smaller");
+  OwnIcons.Forget();Checks.Is(OwnIcons.Has(pin)&&OwnIcons.Of(StartTile)!=null,"it is there after a restart");File.Delete(picture);
+  Profiles.Save(Profiles.FileOf("Значки"));OwnIcons.Remove(pin);Checks.Is(!OwnIcons.Has(pin)&&OwnIcons.Has(StartTile),"the usual icon returns");opt.Store(Paths.Data);Profiles.Load(Profiles.FileOf("Значки"));OwnIcons.Forget();Checks.Is(OwnIcons.Of(pin)!=null,"a profile carries the pictures");
+  OwnIcons.Set(pin,@"C:\Windows\notepad.exe");Checks.Is(OwnIcons.Of(pin)!=null,"the icon of a program can be taken");bool refused=false;File.WriteAllText(picture,"no picture");try{OwnIcons.Set(pin,picture);}catch{refused=true;}Checks.Is(refused&&OwnIcons.Of(pin)!=null,"a wrong file changes nothing");OwnIcons.Remove(pin);OwnIcons.Remove(StartTile);
+
+  opt.Speed=3;var q=new Spring{x=100};q.Step(0,37*Pace,.006,.3);Checks.Is(q.x==0&&Time(300).TotalMilliseconds<6,"without animation everything is in place at once");opt.Speed=0;Checks.Is(Time(300).TotalMilliseconds==500,"calm speed is slower");opt.Speed=1;Checks.Is(Time(300).TotalMilliseconds==300,"usual speed is unchanged");
+  bar.retired=true;bar.Close();
+ }
  public static void FreshChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Island=opt.Bell=opt.Bin=opt.LanguageSign=true;pins=Profile.LoadPins();
   Notices.Changed+=delegate{foreach(var b in bars)b.status.NoticesChanged();};

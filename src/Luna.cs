@@ -61,12 +61,12 @@ partial class Luna:Window{
    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
    try{
     testing=proof;
-    opt=Profile.LoadOptions();pins=Profile.LoadPins();
+    opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();
     if(proof){Proof();return;}
     Log.Write("start "+typeof(Luna).Assembly.GetName().Version+", pins="+pins.Count);
     pulse=new Pulse(own,true);
     Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();TellDevice();};Sound.Start();
-    Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();};Media.Start();
+    Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();if(opt.Accent==2){lookChecked=default(DateTime);WatchLook();}};Media.Start();
     Notices.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.NoticesChanged();};if(opt.Bell)Notices.Start();
     Brightness.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();};Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
     Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();Refresh();
@@ -86,7 +86,7 @@ partial class Luna:Window{
  static int beat;
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
-  CheckGuard();WatchLanguage();
+  CheckGuard();WatchLanguage();WatchLook();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}
   if(bars.Any(b=>b.Busy))return;
@@ -140,7 +140,7 @@ partial class Luna:Window{
   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(NoFocus);};
   hoverTimer.Tick+=delegate{HoverTick();};
   MouseRightButtonUp+=delegate{CloseFolder();Menu(null);};
-  MouseMove+=delegate{if(opt.Magnify)Wake();};
+  MouseMove+=delegate{if(opt.Magnify)Wake();};MouseEnter+=delegate{Flakes();};
   AllowDrop=true;Drop+=(o,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))Pin((string[])e.Data.GetData(DataFormats.FileDrop));};
   idle.Tick+=delegate{Draw();};
   Closed+=delegate{
@@ -153,6 +153,7 @@ partial class Luna:Window{
  static string DotColor{get{return opt.Theme==1?"#30394E":"#EDF4FF";}}
  void ClearTiles(){
   if(island!=null){island.Close();island=null;}
+  foreach(var c in captions.Values)canvas.Children.Remove(c);captions.Clear();if(divider!=null){canvas.Children.Remove(divider);divider=null;}
   foreach(var b in buttons)canvas.Children.Remove(b);foreach(var d in dots)canvas.Children.Remove(d);
   buttons.Clear();dots.Clear();marked.Clear();items=new List<string[]>();plateKey="";placed=false;
  }
@@ -172,10 +173,10 @@ partial class Luna:Window{
    var tile=Tile(p,50,true);tile.Cursor=Cursors.Hand;if(opt.Tips)tile.ToolTip=p[0];
    ToolTipService.SetInitialShowDelay(tile,300);ToolTipService.SetPlacement(tile,System.Windows.Controls.Primitives.PlacementMode.Mouse);
    Bind(tile,p);canvas.Children.Add(tile);newButtons.Add(tile);
-   var dot=Box(3,Paint(DotColor));dot.Width=dot.Height=4;dot.IsHitTestVisible=false;dot.Opacity=0;canvas.Children.Add(dot);newDots.Add(dot);
-   if(placed)tile.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(170)){FillBehavior=FillBehavior.Stop});
+   var dot=Box(3,null);Shape(dot,DotColor);dot.Width=dot.Height=4;dot.IsHitTestVisible=false;dot.Opacity=0;canvas.Children.Add(dot);newDots.Add(dot);
+   if(placed)tile.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,Time(170)){FillBehavior=FillBehavior.Stop});
   }
-  for(int i=0;i<items.Count;i++)if(!next.Contains(items[i])){marked.Remove(items[i]);canvas.Children.Remove(buttons[i]);canvas.Children.Remove(dots[i]);}
+  for(int i=0;i<items.Count;i++)if(!next.Contains(items[i])){marked.Remove(items[i]);canvas.Children.Remove(buttons[i]);canvas.Children.Remove(dots[i]);TextBlock c;if(captions.TryGetValue(items[i],out c)){canvas.Children.Remove(c);captions.Remove(items[i]);}}
   items=next;buttons=newButtons;dots=newDots;
   bool animate=placed&&SystemParameters.ClientAreaAnimation;placed=false;glide=new Spring();tileShift=new double[items.Count];
   if(!IsLoaded||PresentationSource.FromVisual(this)==null)return;
@@ -200,6 +201,17 @@ partial class Luna:Window{
   if(changed)Save();
  }
 
+ readonly Dictionary<string[],TextBlock> captions=new Dictionary<string[],TextBlock>();readonly List<FrameworkElement> caps=new List<FrameworkElement>();
+ Border divider;double below;
+ // The dock on the other monitors may have a size of its own.
+ double MySize{get{return opt.Size*(screen.Primary?1:Math.Max(50,Math.Min(150,opt.OtherSize))/100.0);}}
+ void Captions(){
+  foreach(var p in items){
+   TextBlock t;bool have=captions.TryGetValue(p,out t);if(below==0){if(have){canvas.Children.Remove(t);captions.Remove(p);}continue;}
+   if(have)continue;t=Label(p[0],10.5,opt.Theme==1?"#30394E":"#EDF4FF");t.TextAlignment=TextAlignment.Center;t.TextTrimming=TextTrimming.CharacterEllipsis;t.IsHitTestVisible=false;captions[p]=t;canvas.Children.Add(t);}
+ }
+ // Between the pinned programs and those that are only open. -1 when there is nothing to divide.
+ int Border1(){int k=PinOffset+pins.Count,n=items.Count-(items.Count>0&&IsBin(items[items.Count-1])?1:0);return opt.Divider&&k>0&&k<n&&!groups.Contains(k)?k:-1;}
  int Group(int i){int g=0;while(g<groups.Count-2&&i>=groups[g+1])g++;return g;}
  double Base(int i){return start+step*(i+.5)+24*Group(i);}
  double PanelLeft(int g){return start+groups[g]*step+24*g;}
@@ -211,7 +223,7 @@ partial class Luna:Window{
   scale=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
   var w=DockArea(screen);vertical=opt.Edge>=2;reverse=opt.Edge==1||opt.Edge==2;
   length=(vertical?w.Height:w.Width)/scale;
-  double reserve=opt.Clock?(opt.Edge==0?Status.Reserve:opt.Edge==3?opt.Size+65:0):0;
+  double reserve=opt.Clock?(opt.Edge==0?Status.Reserve:opt.Edge==3?MySize+65:0):0;
   int count=buttons.Count;
   groups.Clear();groups.Add(0);
   if(opt.Split&&count>2){
@@ -219,18 +231,19 @@ partial class Luna:Window{
    if(IsFolder(items[count-1])||IsBin(items[count-1]))groups.Add(count-1);
    if(groups.Count==1)groups.Add(count/2);}
   groups.Add(count);
-  step=Math.Min(opt.Size+opt.Gap,(length-reserve-125-24*(groups.Count-2))/Math.Max(1,count));icon=Math.Max(10,Math.Min(opt.Size,step-4));
+  step=Math.Min(MySize+opt.Gap,(length-reserve-125-24*(groups.Count-2))/Math.Max(1,count));icon=Math.Max(10,Math.Min(MySize,step-4));
   span=Math.Max(44,step*count+24*(groups.Count-2));
-  ph=icon+24;depth=ph+opt.Inset+opt.Zoom+15;edge=reverse?opt.Inset:depth-opt.Inset-ph;
+  below=opt.Labels&&!vertical?14:0;ph=icon+24+below;Captions();depth=ph+opt.Inset+opt.Zoom+15;edge=reverse?opt.Inset:depth-opt.Inset-ph;
   double free=Math.Max(0,(length-span-120)/2);
   mid=length/2+Math.Min((opt.Align-1)*Math.Max(0,free-6),free-reserve);start=mid-span/2;
   double wide=vertical?depth:length,high=vertical?length:depth;
   double left=vertical&&!reverse?w.Right/scale-wide:w.Left/scale,top=!vertical&&!reverse?w.Bottom/scale-high:w.Top/scale;
   if(Width!=wide)Width=wide;if(Height!=high)Height=high;if(Left!=left)Left=left;if(Top!=top)Top=top;
-  string key=ph+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Round+"|"+opt.Shade+"|"+(groups.Count-1);
+  string key=ph+"|"+opt.Theme+"|"+opt.Auto+opt.Tint+"|"+Snowing+vertical+"|"+opt.Opacity+"|"+opt.Round+"|"+opt.Shade+"|"+(groups.Count-1);
   if(key!=plateKey){
-   foreach(var b in panels)canvas.Children.Remove(b);panels.Clear();
-   for(int g=0;g<groups.Count-1;g++){var b=Plate(ph);panels.Add(b);Panel.SetZIndex(b,-1);canvas.Children.Add(b);}
+   foreach(var b in panels)canvas.Children.Remove(b);panels.Clear();foreach(var c in caps)canvas.Children.Remove(c);caps.Clear();
+   for(int g=0;g<groups.Count-1;g++){var b=Plate(ph);panels.Add(b);Panel.SetZIndex(b,-2);canvas.Children.Add(b);
+    if(Snowing&&!vertical){var c=SnowCap(11+g,PanelRight(g)-PanelLeft(g));caps.Add(c);Panel.SetZIndex(c,-1);canvas.Children.Add(c);}}
    plateKey=key;
   }
   if(tileShift.Length!=count)tileShift=new double[count];
@@ -255,10 +268,11 @@ partial class Luna:Window{
   // Started during a game or a video: stay away from the first frame on.
   if(full&&first){slide=new Spring{x=depth+5};parked=true;Hide();}
   if(!full&&parked){parked=false;Show();}
+  var front=GetForegroundWindow();string active=opt.ActiveAccent?windows.FirstOrDefault(w=>w.Value.Contains(front)).Key:null;
   for(int i=0;i<dots.Count;i++){
    var names=NamesOf(items[i]);double o=opt.Dots&&names.Any(n=>running.ContainsKey(n)&&(!opt.DotsHere||HasWindowHere(n)))?1:0;bool calling=opt.Dots&&names.Any(Calling);if(calling)o=1;
    if((double)dots[i].GetAnimationBaseValue(OpacityProperty)!=o)dots[i].Opacity=o;
-   MarkDot(dots[i],items[i],calling);
+   MarkDot(dots[i],items[i],calling,active!=null&&names.Any(n=>String.Equals(n,active,StringComparison.OrdinalIgnoreCase)));
   }
   if(full!=before||cover!=covered)Wake();
   UpdateStatus();UpdateGlass();
@@ -288,9 +302,9 @@ partial class Luna:Window{
   double distance=reverse?y:depth-y;
   bool near=Math.Abs(x-mid)<span/2+23&&distance>=0&&distance<=(slide.x>ph*.6?14:depth-4);
   double target=full||(opt.Hide==2||opt.Hide==1&&covered)&&!near&&!menu&&peek==null&&folder==null&&hostFlight!=this&&grab==null&&studio==null?depth+5:0;
-  slide.Step(target,37,dt,.3);
+  slide.Step(target,37*Pace,dt,.3);
   double z=!dragging&&opt.Magnify&&opt.Zoom>0&&near&&slide.x<20&&!menu?1:0;
-  zoom.Step(z,32,dt,.006);glide.Step(0,24,dt,.002);
+  zoom.Step(z,32*Pace,dt,.006);glide.Step(0,24*Pace,dt,.002);
   if(near)center=x;
   double delta=reverse?-slide.x:slide.x;canvas.RenderTransform=new TranslateTransform(vertical?delta:0,vertical?0:delta);
   double ext=zoom.x*opt.Zoom*.69;
@@ -298,13 +312,17 @@ partial class Luna:Window{
    double left=PanelLeft(g)+leftShift[g]*glide.x,right=PanelRight(g)+rightShift[g]*glide.x;
    double l=left+ext*Math.Tanh((left-center)/step*2),r=right+ext*Math.Tanh((right-center)/step*2);
    SetPos(panels[g],l-6,edge,r-l+12,ph);
+   if(g<caps.Count){double round=ph*opt.Round/200.0*.6;SetPos(caps[g],l-6+round,edge-6,Math.Max(10,r-l+12-2*round),17);}
   }
-  double line=Math.Round(Math.Min(icon*.48,28));
+  double line=opt.Mark==1?5:Math.Round(Math.Min(icon*.48,28)),thick=opt.Mark==1?5:3.5;
+  int cut=Border1();if(cut>=0&&divider==null){divider=Box(1,Paint(opt.Theme==1?"#40000000":"#50FFFFFF"));divider.IsHitTestVisible=false;canvas.Children.Add(divider);}
+  if(divider!=null){divider.Visibility=cut>=0?Visibility.Visible:Visibility.Hidden;if(cut>=0){double at=start+step*cut+24*Group(cut);SetPos(divider,at+ext*Math.Tanh((at-center)/step*1.5)-.75,edge+ph*.24,1.5,ph*.52);}}
   for(int i=0;i<buttons.Count;i++){
    double baseX=Base(i)+tileShift[i]*glide.x,d=(baseX-center)/step;
    double size=icon+zoom.x*opt.Zoom*Math.Exp(-d*d*1.6),cx=baseX+ext*Math.Tanh(d*1.5);
-   SetPos(buttons[i],cx-size/2,edge+(reverse?14:ph-14-size),size,size);
-   SetPos(dots[i],cx-line/2,edge+(reverse?5:ph-9),line,3.5);
+   SetPos(buttons[i],cx-size/2,edge+(reverse?14:ph-14-below-size),size,size);
+   SetPos(dots[i],cx-line/2,edge+(reverse?5:ph-9)-(thick-3.5)/2,line,thick);
+   if(below>0){var t=captions[items[i]];t.Width=step-2;Canvas.SetLeft(t,cx-step/2+1);Canvas.SetTop(t,edge+(reverse?14+icon:ph-13-below));double o=1-Math.Min(1,zoom.x*2);if(t.Opacity!=o)t.Opacity=o;}
   }
   UpdateGlass();if(opt.Hide!=0)UpdateStatus();
 #if TEST
@@ -332,8 +350,8 @@ partial class Luna:Window{
   int k=p==null?-1:pins.IndexOf(p);
   menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};
   if(p==null){Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
-  else if(p==StartTile)SystemMenu();
-  else if(IsBin(p))BinMenu();
+  else if(p==StartTile){SystemMenu();AddIconItems(p);popup.Items.Add(new Separator());}
+  else if(IsBin(p)){BinMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsGroup(p)){
    AddHeading(p[0]);Add("Распустить папку",()=>Dissolve(p),"\uE8B7");
    if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
@@ -352,7 +370,7 @@ partial class Luna:Window{
     if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
     foreach(var g in pins.Where(IsGroup)){var to=g;Add("В папку «"+to[0]+"»",()=>IntoGroup(p,to),"\uE8B7");}
     Add("Создать папку",()=>NewGroup(p),"\uE8F4");
-    Add("Убрать из дока",()=>{pins.Remove(p);Save();},"\uE77A");}
+    AddIconItems(p);Add("Убрать из дока",()=>{pins.Remove(p);Save();},"\uE77A");}
    popup.Items.Add(new Separator());
   }
   Add("Настройки Luna Dock…",Settings,"\uE713");

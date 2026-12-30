@@ -14,6 +14,11 @@ public class Options{
  public bool Split=false,Primary=false,Dots=true,Tips=true,Magnify=false,Clock=true;
  public bool OpenHere=true,DotsHere=false,Media=true,Bounce=true,AutoCheck=true;
  public bool Island=true,LanguageSign=true,Bell=true,Bin=true,NetSpeed=false;public string City="";
+ // Look: Auto 1 follows Windows, 2 uses Tint. Accent 0 usual, 1 Windows, 2 cover, 3 AccentColor.
+ public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1;public string Tint="#2B3A55",AccentColor="#AC98FF";
+ public bool ActiveAccent=false,Labels=false,Divider=false,ClockSeconds=false,HideDate=false;
+ // Order of the right block and what is hidden in it.
+ public string Block="tray,lang,net,sound,bell,clock,gear",BlockHidden="";
  public int Round=65,Shade=29;
  public static Options Read(string file){
   using(var f=File.OpenRead(file))return (Options)new XmlSerializer(typeof(Options)).Deserialize(f);}

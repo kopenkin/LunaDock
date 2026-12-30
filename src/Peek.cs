@@ -44,7 +44,7 @@ partial class Luna{
 
  class Peek:Window{
   sealed class Card{public Border frame,cross,shift;public TextBlock title;public IntPtr source,thumb;}
-  const int CardW=208,CardH=154;
+  readonly double CardW=208*Zoom,CardH=46+108*Zoom;static double Zoom{get{return new[]{.8,1,1.35}[Math.Max(0,Math.Min(2,opt.PeekSize))];}}
   readonly List<Card> cards=new List<Card>();readonly Canvas canvas=new Canvas();
   readonly Luna owner;readonly FrameworkElement button;readonly double dpi;
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
@@ -54,7 +54,7 @@ partial class Luna{
   public Peek(Luna host,FrameworkElement tile,string name,List<IntPtr> list){
    owner=host;button=tile;AppName=name;dpi=host.scale;sources=list.ToList();
    Title="Luna Dock · Окна";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;ShowActivated=false;Topmost=true;
-   Background=Paint(opt.Theme==1?"#E7EBF4":opt.Theme==2?"#352B56":"#242630");Content=canvas;
+   Background=Paint(Back("#E7EBF4","#352B56","#242630"));Content=canvas;
    Arrange();Fill();
    SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
    timer.Tick+=delegate{if(IsMouseOver||owner.hover!=null)missed=0;else if(++missed>=3)owner.ClosePeek();};
@@ -64,7 +64,7 @@ partial class Luna{
   int AllRows{get{return (sources.Count+columns-1)/columns;}}
   void Arrange(){
    var area=owner.screen.Bounds;
-   columns=Math.Max(1,Math.Min(5,Math.Min(sources.Count,(int)(area.Width/dpi/212))));
+   columns=Math.Max(1,Math.Min(5,Math.Min(sources.Count,(int)(area.Width/dpi/(CardW+4)))));
    rows=Math.Min(AllRows,Math.Max(1,(int)((area.Height/dpi-180)/CardH)));
    Width=columns*CardW+12;Height=rows*CardH+12;
    var point=button.PointToScreen(new Point(button.Width/2,button.Height/2));
@@ -92,7 +92,7 @@ partial class Luna{
   }
   Card Make(IntPtr h){
    bool light=opt.Theme==1;var card=new Card{source=h};
-   var frame=card.frame=Box(10,Paint("#16FFFFFF"));frame.Width=200;frame.Height=146;frame.Cursor=Cursors.Hand;
+   var frame=card.frame=Box(10,Paint("#16FFFFFF"));frame.Width=CardW-8;frame.Height=CardH-8;frame.Cursor=Cursors.Hand;
    frame.BorderThickness=new Thickness(1.5);frame.BorderBrush=attention.Contains(h)?Paint(AttentionColor):Brushes.Transparent;
    var grid=new Grid();frame.Child=grid;
    var text=card.title=Label(Caption(h),12,light?"#232436":"#FAF9FF",true);text.TextTrimming=TextTrimming.CharacterEllipsis;text.VerticalAlignment=VerticalAlignment.Top;text.Margin=new Thickness(8,5,Screen.AllScreens.Length>1?60:32,0);grid.Children.Add(text);
@@ -137,8 +137,8 @@ partial class Luna{
     var card=cards[j];SizeI size;
     if(card.thumb==IntPtr.Zero&&DwmRegisterThumbnail(self,card.source,out card.thumb)!=0){card.thumb=IntPtr.Zero;continue;}
     if(DwmQueryThumbnailSourceSize(card.thumb,out size)!=0||size.w==0||size.h==0)continue;
-    double f=Math.Min(186.0/size.w,108.0/size.h);
-    int x=(int)((j%columns*CardW+110-size.w*f/2)*dpi),y=(int)((j/columns*CardH+94-size.h*f/2)*dpi);
+    double f=Math.Min((CardW-22)/size.w,(CardH-46)/size.h);
+    int x=(int)((j%columns*CardW+6+CardW/2-size.w*f/2)*dpi),y=(int)((j/columns*CardH+17+CardH/2-size.h*f/2)*dpi);
     var props=new Props{flags=13,visible=1,opacity=255,dest=new RectI{x=x,y=y,r=x+(int)(size.w*f*dpi),b=y+(int)(size.h*f*dpi)}};
     if(DwmUpdateThumbnailProperties(card.thumb,ref props)!=0&&testing)throw new Exception("Cannot draw DWM thumbnail");
    }

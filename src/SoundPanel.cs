@@ -72,7 +72,7 @@ partial class Luna{
 #endif
   void ClosePanels(){foreach(var p in new[]{calendar,sound,player,notices,bubble})if(p!=null&&p.IsOpen)p.IsOpen=false;}
   public static Border Sheet(double radius){
-   var box=Box(radius,Paint(opt.Theme==1?"#F4F6FD":opt.Theme==2?"#302653":"#272834"));
+   var box=Box(radius,Paint(Back("#F4F6FD","#302653","#272834")));
    box.BorderThickness=new Thickness(1);box.BorderBrush=Paint(opt.Theme==1?"#30000000":"#60FFFFFF");return box;}
 
   // The dock never takes the focus, so it has to notice clicks in other programs itself.
@@ -126,7 +126,7 @@ partial class Luna{
     Heading("Куда выводить");
     foreach(var item in s.Devices){
      var d=item;var line=new DockPanel();
-     var mark=Glyph(d.Current?"\uE73E":"");mark.FontSize=14;mark.Width=22;mark.Foreground=Paint(opt.Theme==1?"#6A4BE0":"#B3A5FF");DockPanel.SetDock(mark,Dock.Left);line.Children.Add(mark);
+     var mark=Glyph(d.Current?"\uE73E":"");mark.FontSize=14;mark.Width=22;mark.Foreground=Paint(Accent);DockPanel.SetDock(mark,Dock.Left);line.Children.Add(mark);
      var name=Label(d.Name,13,ink,d.Current);name.TextTrimming=TextTrimming.CharacterEllipsis;line.Children.Add(name);
      var b=ControlBox(line,296,d.Name,()=>{if(!d.Current)Sound.Use(d.Id);});b.Height=32;b.Padding=new Thickness(8,0,8,0);line.HorizontalAlignment=HorizontalAlignment.Stretch;
      AutomationProperties.SetName(b,d.Name+(d.Current?", выбрано":""));soundStack.Children.Add(b);
@@ -158,7 +158,7 @@ partial class Luna{
    var button=ControlBox(face,36,sign!=null?name:name+": включить или выключить звук",toggle);button.Height=36;DockPanel.SetDock(button,Dock.Left);row.Children.Add(button);
    var number=Label("",13,ink,true);number.Width=34;number.TextAlignment=TextAlignment.Right;DockPanel.SetDock(number,Dock.Right);row.Children.Add(number);
    var slider=new Slider{Minimum=0,Maximum=100,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,TickFrequency=1,VerticalAlignment=VerticalAlignment.Center,
-    Template=SliderLook(opt.Theme==1?"#C9CFDF":"#494A5A",opt.Theme==1?"#7B5CF0":"#AC98FF")};
+    Template=SliderLook(opt.Theme==1?"#C9CFDF":"#494A5A",Accent)};
    AutomationProperties.SetName(slider,name);
    slider.ValueChanged+=(o,e)=>{number.Text=((int)e.NewValue).ToString();if(!syncing)set(e.NewValue);};
    slider.MouseWheel+=(o,e)=>{slider.Value+=e.Delta>0?2:-2;e.Handled=true;};

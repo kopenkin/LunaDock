@@ -37,12 +37,17 @@ partial class Luna{
   List<IntPtr> list;return attention.Count>0&&windows.TryGetValue(name,out list)&&list.Any(attention.Contains);}
  static string AttentionColor{get{return opt.Theme==1?"#E56B00":"#FFA63D";}}
 
- readonly HashSet<string[]> marked=new HashSet<string[]>();
- void MarkDot(Border dot,string[] item,bool calling){
-  if(calling==marked.Contains(item))return;
+ readonly Dictionary<string[],string> marked=new Dictionary<string[],string>();
+ static void Shape(Border dot,string color){
+  dot.Background=Paint(color);if(opt.Mark!=2){dot.Effect=null;return;}
+  var glow=Shadow(9,0,1);glow.Color=Parse(color,"#FFFFFF");dot.Effect=glow;}
+ // A grey accent would look like a dimmed strip, so the usual colour of Luna takes its place.
+ static string FrontColor{get{var c=Parse(Accent,"#AC98FF");return Math.Max(c.R,Math.Max(c.G,c.B))-Math.Min(c.R,Math.Min(c.G,c.B))<28?(opt.Theme==1?"#7B5CF0":"#AC98FF"):Accent;}}
+ // The strip has its usual colour, the accent for the program in front, or the colour of a request.
+ void MarkDot(Border dot,string[] item,bool calling,bool front){
+  string want=calling?AttentionColor:front&&opt.ActiveAccent?FrontColor:null,have;marked.TryGetValue(item,out have);if(want==have)return;
   dot.BeginAnimation(OpacityProperty,null);
-  if(!calling){marked.Remove(item);dot.Background=Paint(DotColor);return;}
-  marked.Add(item);dot.Background=Paint(AttentionColor);
+  if(want==null)marked.Remove(item);else marked[item]=want;Shape(dot,want??DotColor);if(!calling)return;
   // Three soft pulses, then a steady colour: noticeable without blinking at the edge of the eye.
   if(System.Windows.SystemParameters.ClientAreaAnimation)
    dot.BeginAnimation(OpacityProperty,new DoubleAnimation(1,.2,TimeSpan.FromMilliseconds(380)){AutoReverse=true,RepeatBehavior=new RepeatBehavior(3),FillBehavior=FillBehavior.Stop});
