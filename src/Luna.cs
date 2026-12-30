@@ -43,7 +43,7 @@ partial class Luna:Window{
  }
  static void Keep(){
   try{opt.Store(Paths.Data);}catch(Exception ex){Log.Write("settings not saved: "+ex.Message);}
-  Signal("Reload");
+  Signal("Reload");ApplyKeys();
  }
  static void Settings(){
   if(studio==null){studio=new Studio();studio.Closed+=delegate{studio=null;foreach(var b in bars)b.Wake();};studio.Show();}
@@ -86,7 +86,7 @@ partial class Luna:Window{
  static int beat;
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
-  CheckGuard();WatchLanguage();WatchLook();
+  CheckGuard();WatchLanguage();WatchCaps();WatchLook();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}
   if(bars.Any(b=>b.Busy))return;
@@ -211,7 +211,7 @@ partial class Luna:Window{
    if(have)continue;t=Label(p[0],10.5,opt.Theme==1?"#30394E":"#EDF4FF");t.TextAlignment=TextAlignment.Center;t.TextTrimming=TextTrimming.CharacterEllipsis;t.IsHitTestVisible=false;captions[p]=t;canvas.Children.Add(t);}
  }
  // Between the pinned programs and those that are only open. -1 when there is nothing to divide.
- int Border1(){int k=PinOffset+pins.Count,n=items.Count-(items.Count>0&&IsBin(items[items.Count-1])?1:0);return opt.Divider&&k>0&&k<n&&!groups.Contains(k)?k:-1;}
+ int Border1(){int k=PinOffset+pins.Count,n=items.Count-(items.Count>0&&IsBin(items[items.Count-1])?1:0);return (opt.Divider||opt.Recent)&&k>0&&k<n&&!groups.Contains(k)?k:-1;}
  int Group(int i){int g=0;while(g<groups.Count-2&&i>=groups[g+1])g++;return g;}
  double Base(int i){return start+step*(i+.5)+24*Group(i);}
  double PanelLeft(int g){return start+groups[g]*step+24*g;}
@@ -351,7 +351,7 @@ partial class Luna:Window{
  void Menu(string[] p,string[] group=null){
   int k=p==null?-1:pins.IndexOf(p);
   menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};
-  if(p==null){Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
+  if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
   else if(p==StartTile){SystemMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsBin(p)){BinMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsGroup(p)){
@@ -360,10 +360,11 @@ partial class Luna:Window{
    popup.Items.Add(new Separator());
   }else{
    AddHeading(p[0]);AddJumpItems(p);
-   bool known=k>=0||group!=null;
+   bool known=k>=0||group!=null||Recents.Has(p)&&!windows.ContainsKey(NameFor(p));
    if(known)Add(windows.ContainsKey(NameFor(p))?"Открыть новое окно":"Открыть",()=>Launch(p),"\uE8A7");
    if(CanElevate(p))Add("Запуск от администратора",()=>{try{Expect(p,screen);Execute(p[1],null,screen,null,"runas");}catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}},"\uE7EF");
-   if(!known&&pins.Count<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
+   if(k<0&&group==null&&pins.Count<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
+   if(Recents.Has(p)&&!windows.ContainsKey(NameFor(p)))Add("Убрать из недавних",()=>{Recents.Drop(p);Refresh();},"\uE77A");
    AddMoveItems(p);AddCloseItem(p,Add);
    if(known)popup.Items.Add(new Separator());
    if(group!=null){Add("Вернуть из папки в док",()=>OutOfGroup(p,group),"\uE8B7");}

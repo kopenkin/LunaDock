@@ -37,10 +37,13 @@ partial class Luna {
    return text;}
  }
  partial class Status : Window {
-  static readonly Dictionary<string,double> widths=new Dictionary<string,double>{{"tray",39},{"lang",41},{"net",40},{"sound",40},{"bell",40},{"clock",83},{"gear",39}};
+  static readonly Dictionary<string,double> widths=new Dictionary<string,double>{{"tray",39},{"lang",41},{"net",40},{"sound",40},{"bell",40},{"clock",83},{"gear",39},{"snip",40},{"usb",40},{"desk",18}};
+  static readonly string[] usual={"tray","usb","lang","net","snip","sound","bell","clock","gear","desk"};
   // Order chosen by the user. Unknown names are dropped, missing ones come back at the end.
-  public static List<string> Order(){var l=(opt.Block??"").Split(',').Where(widths.ContainsKey).Distinct().ToList();l.AddRange(widths.Keys.Where(k=>!l.Contains(k)));return l;}
-  public static bool Visible(string id){return (id!="bell"||opt.Bell)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
+  public static List<string> Order(){var l=(opt.Block??"").Split(',').Where(widths.ContainsKey).Distinct().ToList();
+   // A symbol that is new in this version takes its usual place among the others.
+   for(int i=0;i<usual.Length;i++)if(!l.Contains(usual[i])){int at=-1;for(int j=i+1;j<usual.Length&&at<0;j++)at=l.IndexOf(usual[j]);if(at<0)l.Add(usual[i]);else l.Insert(at,usual[i]);}return l;}
+  public static bool Visible(string id){return (id!="bell"||opt.Bell)&&(id!="usb"||Usb.Now.Count>0)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
   static double width{get{return 44+Order().Where(Visible).Sum(k=>widths[k]);}}
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
   bool away=true;int turns;public double Shift=80;public bool Away{get{return away;}}
@@ -80,7 +83,7 @@ partial class Luna {
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
    if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
    // The contents are rebuilt only when their appearance changes.
-   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
+   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
    Image old=null;try{if(Moves&&IsVisible&&!away&&Content!=null)old=Photo((FrameworkElement)Content,host.scale);}catch{}
    plate=Plate(h);plate.Width=aim=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
@@ -110,6 +113,9 @@ partial class Luna {
    var gear=new Grid();gear.Children.Add(Glyph("\uE713"));
    mark=Box(4,Paint(AttentionColor));mark.Width=mark.Height=8;mark.HorizontalAlignment=HorizontalAlignment.Right;mark.VerticalAlignment=VerticalAlignment.Top;mark.IsHitTestVisible=false;gear.Children.Add(mark);UpdateMark();
    parts["gear"]=ControlBox(gear,39,"Настройки Luna Dock",Settings);
+   parts["snip"]=ControlBox(Glyph("\uE8C6"),40,"Снимок экрана, текст с экрана, пипетка"+(opt.SnipKey&&!taken.Contains(KeySnip)?" (Ctrl + Alt + S)":""),()=>Snip.Start(Snip.Area));
+   parts["usb"]=ControlBox(Glyph("\uE88E"),40,"Съёмные диски",()=>host.UsbMenu());
+   var edge=Box(1,Paint(light?"#60000000":"#70FFFFFF"));edge.Width=1.5;edge.Height=22;parts["desk"]=ControlBox(edge,18,"Показать рабочий стол",ToggleDesktop);
    if(opt.HideDate)date.Visibility=Visibility.Collapsed;
    if(opt.Media)row.Children.Add(MediaButtons());else mediaBox=null;
    var shown=Order().Where(Visible).ToList();
@@ -129,10 +135,11 @@ partial class Luna {
     head.Children.Add(ControlBox(Label(ru.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",ru)),15,ink,true),180,"Сегодня",()=>{month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);draw();}));
     head.Children.Add(ControlBox(Label("›",22,ink),36,"Вперёд",()=>{month=month.AddMonths(1);draw();}));
     stack.Children.Add(head);
-    var cells=new UniformGrid{Columns=7};
+    var cells=new UniformGrid{Columns=opt.Weeks?8:7};if(opt.Weeks)cells.Children.Add(new Border());
     foreach(string wd in new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}){var label=Label(wd,12,secondary,true);label.TextAlignment=TextAlignment.Center;label.Height=25;cells.Children.Add(label);}
     var start=month.AddDays(-(((int)month.DayOfWeek+6)%7));
     for(int i=0;i<42;i++){var dt=start.AddDays(i);bool today=dt==DateTime.Today;
+     if(opt.Weeks&&i%7==0){var week=Label(Week(dt).ToString(),11,secondary);week.TextAlignment=TextAlignment.Center;week.Opacity=.55;week.Width=30;cells.Children.Add(week);}
      var cell=Box(11,today?Paint(opt.Accent==0?"#BBAAFF":Accent):Brushes.Transparent);cell.Width=32;cell.Height=30;cell.Margin=new Thickness(1);
      var label=Label(dt.Day.ToString(),13,today?opt.Accent==0?"#1D1539":OnAccent:ink,today);label.TextAlignment=TextAlignment.Center;
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
@@ -141,6 +148,8 @@ partial class Luna {
    calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=PanelOffset+1};
    calendar.Closed+=delegate{calendarOpen=false;};calendarOpen=true;Reveal(calendar);CloseOutside();
   }
+  // By ISO 8601: the week belongs to the year of its Thursday.
+  public static int Week(DateTime d){var t=d.AddDays(3-((int)d.DayOfWeek+6)%7);return (t.DayOfYear-1)/7+1;}
   Action redrawCalendar;public void WeatherChanged(){if(calendarOpen&&redrawCalendar!=null)redrawCalendar();}
   public FrameworkElement WeatherView(){
    var box=new StackPanel{Margin=new Thickness(4,0,4,10)};var s=Weather.Now;

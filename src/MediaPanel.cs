@@ -58,7 +58,9 @@ partial class Luna{
    playerOpen=true;Reveal(player);playerTimer.Start();Media.Follow(true);CloseOutside();
   }
   static string Clock(double s){var t=TimeSpan.FromSeconds(Math.Max(0,s));return t.TotalHours>=1?t.ToString(@"h\:mm\:ss"):t.ToString(@"m\:ss");}
-  public Border PlayerSheet(){
+  public Border PlayerSheet(){Action s;var b=PlayerSheet(out s);playerSync=s;return b;}
+  // The same player lives in the panel above the clock and in the capsule.
+  public Border PlayerSheet(out Action refresh){
    var box=Sheet(19);box.Width=326;box.Padding=new Thickness(14);var stack=new StackPanel();box.Child=stack;
    var top=new DockPanel();var art=Box(13,null);art.Width=art.Height=84;DockPanel.SetDock(art,Dock.Left);top.Children.Add(art);
    var text=new StackPanel{Margin=new Thickness(13,0,0,0),VerticalAlignment=VerticalAlignment.Center};top.Children.Add(text);
@@ -78,7 +80,7 @@ partial class Luna{
    var back=ControlBox(Glyph("\uE892"),48,"Предыдущий",Media.Previous);var play=Glyph("\uE768");play.FontSize=24;var middle=ControlBox(play,56,"Пауза или воспроизведение",Media.Toggle);var next=ControlBox(Glyph("\uE893"),48,"Следующий",Media.Next);
    keys.Children.Add(back);keys.Children.Add(middle);keys.Children.Add(next);stack.Children.Add(keys);
    System.Windows.Media.Imaging.BitmapSource drawn=null;bool first=true;
-   playerSync=delegate{
+   Action update=delegate{
     var s=Media.Now;
     if(first||!ReferenceEquals(drawn,s.Art)){Paste(art,34);drawn=s.Art;first=false;}
     title.Text=s.Title;artist.Text=s.Artist;artist.Visibility=s.Artist.Length>0?Visibility.Visible:Visibility.Collapsed;app.Text=s.App;
@@ -87,7 +89,7 @@ partial class Luna{
     time.Visibility=s.Length>1?Visibility.Visible:Visibility.Collapsed;slider.IsHitTestVisible=s.CanSeek;
     if(!slider.IsMouseCaptureWithin&&chosen<0){syncing=true;slider.Maximum=Math.Max(1,s.Length);slider.Value=s.Second;past.Text=Clock(s.Second);total.Text=Clock(s.Length);syncing=false;}
    };
-   playerSync();return box;
+   update();refresh=update;return box;
   }
  }
 }

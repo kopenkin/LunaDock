@@ -55,7 +55,7 @@ partial class Luna{
   var item=new MenuItem{Header=title,InputGestureText=glyph,StaysOpenOnClick=true};
   item.Click+=delegate{if((string)item.Header==title){item.Header=title+"? Нажмите ещё раз";return;}popup.IsOpen=false;a();};popup.Items.Add(item);}
  void SystemMenu(){
-  AddHeading("Windows");
+  AddHeading("Windows");Add("Все окна",()=>AllWindows(false),"\uE7C4");
   Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");Add("Параметры",()=>Run("ms-settings:"),"\uE713");Add("Проводник",()=>Run("explorer.exe"),"\uEC50");Add("Терминал",()=>{try{System.Diagnostics.Process.Start("wt.exe");}catch{Run("powershell.exe");}},"\uE756");
   Add("Установленные приложения",()=>Run("ms-settings:appsfeatures"),"\uE71D");Add("Диспетчер устройств",()=>Run("devmgmt.msc"),"\uE772");Add("Управление дисками",()=>Run("diskmgmt.msc"),"\uEDA2");popup.Items.Add(new Separator());
   Add("Заблокировать",()=>LockWorkStation(),"\uE72E");Add("Спящий режим",()=>System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend,false,false),"\uE708");

@@ -10,7 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|motion|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|fresh|looks|motion|more|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -31,6 +31,7 @@ class Checks{
    if(args[0]=="fresh")Luna.FreshChecks();
    if(args[0]=="looks")Luna.LookChecks();
    if(args[0]=="motion")Luna.MotionChecks();
+   if(args[0]=="more")Luna.MoreChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
   }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
@@ -236,7 +237,7 @@ partial class Luna{
   int changes=0;Media.Changed+=delegate{changes++;foreach(var b in bars)if(b.status.MediaChanged())b.Place();};
   Media.Start();Media.Drain();
   var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
-  double narrow=bar.status.Used,left=bar.status.Left;Checks.Is(!Media.Now.Active&&narrow==(opt.Bell?366:326),"nothing plays: the block has its usual width");
+  double narrow=bar.status.Used,left=bar.status.Left;Checks.Is(!Media.Now.Active&&narrow==(opt.Bell?424:384),"nothing plays: the block has its usual width");
   var player=new Windows.Media.Playback.MediaPlayer{Volume=0};
   var item=new Windows.Media.Playback.MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav)));
   var show=item.GetDisplayProperties();show.Type=Windows.Media.MediaPlaybackType.Music;show.MusicProperties.Title="Тихая песня";show.MusicProperties.Artist="Luna";item.ApplyDisplayProperties(show);
@@ -382,9 +383,9 @@ partial class Luna{
   int kids=bar.canvas.Children.Count;bar.snowed=default(DateTime);bar.Flakes();Checks.Is(bar.canvas.Children.Count==kids+26,"flakes fall when the pointer comes");Checks.Is(Soon(()=>bar.canvas.Children.Count==kids,6000),"and are gone afterwards");
   Checks.Is(Holidays(new DateTime(2026,12,31))&&Holidays(new DateTime(2027,1,7))&&!Holidays(new DateTime(2027,3,1)),"holidays end by themselves");opt.Snow=0;Dress(bar);Checks.Is(bar.caps.Count==0,"no snow when switched off");
 
-  opt.Bell=false;Checks.Is(new Status().Used==326,"the block is exactly as wide as in 3.2");opt.Bell=true;
+  opt.Bell=false;opt.BlockHidden="snip,desk";Checks.Is(new Status().Used==326,"without the new symbols the block is exactly as wide as in 3.2");opt.Bell=true;opt.BlockHidden="";
   opt.Block="gear,clock,sound,net";opt.BlockHidden="lang,tray";Dress(bar);Checks.Is(bar.status.Used==used-80&&Status.Order()[0]=="gear","hidden symbols free their place, order is kept");opt.ClockSeconds=true;Dress(bar);bar.status.SetClock(new DateTime(2026,12,30,22,22,22));photo("block.png");
-  opt.HideDate=true;opt.BlockHidden="tray,lang,net,sound,bell,clock,gear";Dress(bar);bar.status.Tick();Checks.Is(bar.status.Used==44,"even an empty block works");opt.Block="rubbish,,";opt.BlockHidden="";opt.HideDate=opt.ClockSeconds=false;Dress(bar);Checks.Is(bar.status.Used==used,"a damaged order is repaired");
+  opt.HideDate=true;opt.BlockHidden="tray,lang,net,snip,sound,bell,clock,gear,desk";Dress(bar);bar.status.Tick();Checks.Is(bar.status.Used==44,"even an empty block works");opt.Block="rubbish,,";opt.BlockHidden="";opt.HideDate=opt.ClockSeconds=false;Dress(bar);Checks.Is(bar.status.Used==used,"a damaged order is repaired");
 
   opt.OtherSize=80;var second=Forms.Screen.AllScreens.FirstOrDefault(x=>!x.Primary);if(second!=null){var two=new Luna(second);two.Opacity=0;two.Show();two.Place();Wait(80);Checks.Is(Math.Abs(two.icon-bar.icon*.8)<.01,"the other monitor has its own size");two.retired=true;two.Close();}opt.OtherSize=100;
 
@@ -397,6 +398,78 @@ partial class Luna{
 
   opt.Speed=3;var q=new Spring{x=100};q.Step(0,37*Pace,.006,.3);Checks.Is(q.x==0&&Time(300).TotalMilliseconds<6,"without animation everything is in place at once");opt.Speed=0;Checks.Is(Time(300).TotalMilliseconds==500,"calm speed is slower");opt.Speed=1;Checks.Is(Time(300).TotalMilliseconds==300,"usual speed is unchanged");
   bar.retired=true;bar.Close();
+ }
+ static System.Windows.Media.Imaging.BitmapSource Written(string text,float size,bool dark,string font="Segoe UI"){
+  using(var f=new System.Drawing.Font(font,size))using(var probe=new System.Drawing.Bitmap(4,4)){System.Drawing.SizeF m;using(var g=System.Drawing.Graphics.FromImage(probe))m=g.MeasureString(text,f);
+   using(var b=new System.Drawing.Bitmap((int)m.Width+24,(int)m.Height+20)){using(var g=System.Drawing.Graphics.FromImage(b)){g.Clear(dark?System.Drawing.Color.FromArgb(30,31,40):System.Drawing.Color.White);g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;g.DrawString(text,f,dark?System.Drawing.Brushes.WhiteSmoke:System.Drawing.Brushes.Black,10,8);}
+    var h=b.GetHbitmap();try{var o=Imaging.CreateBitmapSourceFromHBitmap(h,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());o.Freeze();return o;}finally{DeleteObject(h);}}}}
+ [DllImport("gdi32.dll")]static extern bool DeleteObject(IntPtr h);
+ static double Right(string want,string got){var a=want.Split(new[]{' ','\n'},StringSplitOptions.RemoveEmptyEntries);var b=(got??"").Split(new[]{' ','\r','\n'},StringSplitOptions.RemoveEmptyEntries).ToList();int hit=0;foreach(var w in a)if(b.Remove(w))hit++;return hit*100.0/a.Length;}
+ struct LastInput{public int size;public uint time;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput i);
+ public static void MoreChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Speed=1;opt.Media=true;opt.Block=new Options().Block;opt.BlockHidden="";opt.Recent=false;opt.Dots=true;pins=Profile.LoadPins();
+  // Reading, on a worker thread as in the program
+  Func<System.Windows.Media.Imaging.BitmapSource,string> read=b=>{string t=null;var th=new Thread(delegate(){t=Reader.Text(b);});th.Start();th.Join();return t;};
+  Checks.Is(Reader.Ready,"Windows can read text here");
+  string both="Привет, это Luna Dock версии 3.5\nHello world, the answer is 42\nСкачайте LunaSetup.exe и откройте Settings";double worst=100;
+  foreach(float size in new[]{9f,11f,14f,22f})foreach(bool dark in new[]{false,true}){double ok=Right(both,read(Written(both,size,dark)));worst=Math.Min(worst,ok);Console.WriteLine("info  "+size+" pt"+(dark?", dark":"")+": "+ok.ToString("0")+" % of words");}
+  Checks.Is(worst>=80,"Russian and English in one picture, at least "+worst.ToString("0")+" % of words");
+  string rus="Съешь ещё этих мягких французских булок да выпей чаю";Checks.Is(Right(rus,read(Written(rus,11,false)))>=88,"Russian: "+read(Written(rus,11,false)));string eng="The quick brown fox jumps over the lazy dog";Checks.Is(Right(eng,read(Written(eng,11,false)))>=88,"English: "+read(Written(eng,11,false)));
+  Checks.Is(read(Written(" ",20,false)).Trim()=="","an empty picture gives no text");Checks.Is(Reader.Sense("Привет,")>Reader.Sense("IIPVIBeT,")&&Reader.Sense("Luna")>Reader.Sense("[ипа"),"nonsense is told from words");
+  Checks.Is(read(Written("первая строка\nвторая строка",14,false)).Contains("\r\n"),"lines stay lines");
+
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(420);
+  // Picture of the screen
+  var area=Forms.Screen.PrimaryScreen.Bounds;var shot=Snip.Grab(new System.Drawing.Rectangle(area.X,area.Y,64,48));Checks.Is(shot.PixelWidth==64&&shot.PixelHeight==48,"the screen can be taken");
+  var page=Written(both,22,false);var place=new System.Drawing.Rectangle(area.X,area.Y,page.PixelWidth,page.PixelHeight);
+  // What the user sees, on an invented screen
+  {var wall=new System.Drawing.Bitmap(1000,520);using(var g=System.Drawing.Graphics.FromImage(wall)){g.Clear(System.Drawing.Color.FromArgb(58,96,140));using(var f=new System.Drawing.Font("Segoe UI",20)){g.FillRectangle(System.Drawing.Brushes.White,120,110,520,300);g.DrawString(both,f,System.Drawing.Brushes.Black,140,130);g.FillRectangle(System.Drawing.Brushes.OrangeRed,700,200,200,160);}}
+   var hb=wall.GetHbitmap();var src=Imaging.CreateBitmapSourceFromHBitmap(hb,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());src.Freeze();DeleteObject(hb);var spot=new System.Drawing.Rectangle(area.X,area.Y,1000,520);
+   Snip.Frames=new List<RectI>{new RectI{x=area.X+120,y=area.Y+110,r=area.X+640,b=area.Y+410}};var kinds=new[]{Snip.Area,Snip.OneWindow,Snip.Colour};
+   for(int i=0;i<3;i++){Snip.Mode=kinds[i];var v=new Overlay(spot,src);Snip.Open=new List<Overlay>{v};v.Show();v.IsHitTestVisible=false;Wait(80);if(i==0){v.Begin(new Point(130,120));v.Look(new Point(600,240));}else v.Look(i==1?new Point(300,300):new Point(702,300));Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Render,new Action(delegate{}));
+    var root=(FrameworkElement)v.Content;Shot(root,"view"+i+".png");if(i==0){var tag=(System.Windows.Controls.Canvas)root;Checks.Is(tag.Children.OfType<System.Windows.Controls.Border>().Any(b=>b.IsVisible&&b.ActualWidth>50),"the size of the part is shown");}
+    if(i==2)Checks.Is(((System.Windows.Controls.Canvas)root).Children.OfType<System.Windows.Controls.Border>().Count(b=>b.IsVisible&&b.ActualHeight>30)==2,"the magnifier and the tools are shown");Snip.Cancel();Wait(40);}}
+  Snip.Mode=Snip.Area;var o=new Overlay(place,page);Snip.Open=new List<Overlay>{o};o.Show();Wait(60);o.Begin(new Point(10,8));o.Look(new Point(210,88));Checks.Is(o.Chosen==new Rect(10,8,200,80)&&o.Pixels(o.Chosen).Width==(int)(200*bar.scale),"dragging chooses a part");Save((FrameworkElement)o.Content,"snip.png");
+  o.Look(new Point(-50,9999));Checks.Is(o.Chosen.Right<=o.Width&&o.Chosen.Bottom<=o.Height&&o.Chosen.X>=0,"it cannot leave the screen");
+  Snip.Frames=new List<RectI>{new RectI{x=area.X+20,y=area.Y+20,r=area.X+120,b=area.Y+90},new RectI{x=area.X,y=area.Y,r=area.X+400,b=area.Y+300}};Checks.Is(o.FrameAt(new Point(30,30)).Width==100/bar.scale&&o.FrameAt(new Point(200,60)).Width>150,"the window under the pointer is found, the front one first");
+  Snip.SetMode(Snip.Colour);o.Look(new Point(3,3));Save((FrameworkElement)o.Content,"eye.png");Snip.Cancel();Checks.Is(Snip.Open==null,"it can be called off");Wait(60);
+  Checks.Is(Snip.At(page,2,2)==System.Windows.Media.Colors.White&&Snip.At(page,99999,-5)==System.Windows.Media.Colors.White,"the colour of a point is read");var cut=Snip.Limit(new Int32Rect(-20,-20,50,50),page);Checks.Is(cut.X==0&&cut.Width==30,"a part beyond the edge is cut");
+  var pack=Snip.Package(shot);Checks.Is(pack.GetDataPresent(DataFormats.Bitmap)&&pack.GetDataPresent("PNG"),"the clipboard gets a picture that every program understands");
+  string held=null;bool only=false;try{only=System.Windows.Clipboard.ContainsText()&&!System.Windows.Clipboard.ContainsImage()&&!System.Windows.Clipboard.ContainsFileDropList();if(only)held=System.Windows.Clipboard.GetText();}catch{}
+  // The clipboard of the user is used only when its text can be put back, and stays out of the history.
+  if(only){Action<DataObject> quiet=d=>d.SetData("ExcludeClipboardContentFromMonitorProcessing",new MemoryStream(new byte[4]));quiet(pack);bool set=Snip.ToClipboard(pack);var back=System.Windows.Clipboard.GetImage();var old=new DataObject(DataFormats.UnicodeText,held);quiet(old);Snip.ToClipboard(old);Checks.Is(set&&back!=null&&back.PixelWidth==64&&System.Windows.Clipboard.GetText()==held,"a picture goes through the real clipboard, the text of the user is back");}else Console.WriteLine("info  the clipboard holds more than text, it is left alone");
+  string home=Paths.Data+"pictures",one=Snip.SaveTo(shot,home),two=Snip.SaveTo(shot,home);Checks.Is(one!=two&&File.Exists(one)&&File.Exists(two),"a saved picture never replaces another");
+  var card=new SnipCard(bar,page,true);card.Show();card.Appear();Wait(320);Save((FrameworkElement)card.Content,"card.png");Checks.Is(card.Left+card.ActualWidth<=area.Right/bar.scale&&card.Top+card.ActualHeight<=bar.status.Top+1,"the card stands above the clock");card.Got("два слова");Checks.Is(card.State.EndsWith("слов: 2"),card.State);card.Got("");Checks.Is(card.State=="Текста не видно",card.State);card.Leave();Wait(260);Checks.Is(!card.IsVisible,"and leaves");
+
+  // All windows
+  int cols;double w1=Switcher.Fit(1,2200,1100,out cols);Checks.Is(cols==1&&w1==330,"one window, one card");double w9=Switcher.Fit(9,2200,1100,out cols);Checks.Is(cols*w9<=2200&&((9+cols-1)/cols)*(w9/1.6+34)<=1101,"nine cards fit: "+cols+" in a row, "+w9.ToString("0")+" px");Switcher.Fit(40,2200,1100,out cols);Checks.Is(cols>=6,"forty as well");
+  AllWindows(false);if(switcher==null)Console.WriteLine("info  no open windows");else{var sw=switcher;Wait(260);int n=sw.Count;Checks.Is(n>0&&sw.Pictures>0,n+" windows, "+sw.Pictures+" live pictures");Shot((FrameworkElement)sw.Content,"all.png");int from=sw.Selected;sw.Step(-1);Checks.Is(sw.Selected==(from-1+n)%n,"the choice goes round");Wait(220);
+   var b=sw.Left+sw.Width;Checks.Is(sw.Left>=area.X/bar.scale-area.Width*4&&sw.ActualWidth>0&&sw.ActualHeight<=Forms.Screen.PrimaryScreen.WorkingArea.Height,"it fits on the screen");sw.Leave();Wait(260);Checks.Is(switcher==null,"and closes");}
+
+  // Living capsule
+  Media.Now=new Media.State{Active=true,Playing=true,Title="Песня",Artist="Группа",App="Плеер",Length=200,Position=50,Stamp=Stopwatch.GetTimestamp(),CanNext=true,CanSeek=true};bar.status.MediaChanged();
+  bar.Say("track",Symbol("\uE8D6",15,"#FFFFFF"),"Песня","Группа",-1);Wait(380);var isle=bar.island;double narrow=isle.Room.Width;
+  bar.Say("volume",Symbol("\uE994",18,"#FFFFFF"),"Громкость",null,.4);Wait(300);Checks.Is(isle.Key=="volume"&&isle.Beside=="track","the song waits in a circle beside the volume");Shot((FrameworkElement)isle.Content,"pair.png");
+  isle.Swap();Checks.Is(isle.Key=="track"&&isle.Beside=="volume","a click changes their places");Wait(250);
+  Checks.Is(isle.Expand(),"the song opens");Wait(70);double half=isle.Room.Height;Wait(400);var room=isle.Room;Checks.Is(half>46&&half<room.Height&&Math.Abs(room.Width-326)<1&&room.Height>150,"and grows into a player: "+half.ToString("0")+" of "+room.Height.ToString("0")+" px");Shot((FrameworkElement)isle.Content,"open.png");Checks.Is(room.Height+32<=isle.Height,"it fits its window");
+  isle.Collapse();Wait(420);Checks.Is(!isle.Expanded&&Math.Abs(isle.Room.Height-46)<.5,"and closes again");Checks.Is(Soon(()=>!isle.IsVisible,8000),"and leaves by itself");
+  bar.Say("a",new System.Windows.Controls.Border(),"a",null,-1);Wait(100);bar.Say("b",new System.Windows.Controls.Border(),"b",null,.5);Wait(1700);Checks.Is(isle.Key=="a"&&isle.Beside=="","when the newer one ends, the older one returns");isle.Leave();Wait(260);Media.Now=new Media.State();bar.status.MediaChanged();
+
+  // Right block: new symbols find their places in an old order
+  opt.Block="tray,lang,net,sound,bell,clock,gear";Checks.Is(String.Join(",",Status.Order())=="tray,usb,lang,net,snip,sound,bell,clock,gear,desk","new symbols take their places in the order of 3.4");opt.Block="gear,clock,sound";Checks.Is(Status.Order().Count==10&&Status.Order().IndexOf("gear")<Status.Order().IndexOf("clock"),"an order made by hand is kept");opt.Block=new Options().Block;
+  bar.Place();Wait(350);double used=bar.status.Used;Usb.Set(new List<Usb.Drive>());Usb.Set(new List<Usb.Drive>{new Usb.Drive{Letter="X:",Label="Работа"}});Wait(120);Checks.Is(bar.status.Used==used+40&&Usb.Name(Usb.Now[0])=="Работа (X:)","a drive brings its symbol");Usb.Set(new List<Usb.Drive>());Wait(120);Checks.Is(bar.status.Used==used,"and takes it away");
+
+  // Recent programs
+  running.Clear();extras.Clear();var note=new[]{"Блокнот",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};var shop=new[]{"Shop",@"C:\Program Files\WindowsApps\x\y.exe","","shop"};
+  Recents.Clear();Recents.Note(new[]{note});Checks.Is(!Recents.Closed().Any()&&!File.Exists(Paths.Data+"recent.tsv"),"nothing is noted while it is off");opt.Recent=true;Recents.Clear();Recents.Note(new[]{note,shop});Checks.Is(Recents.Closed().Single()==note,"a closed program stays, one from the Store cannot be started by path");
+  running["notepad"]=new IntPtr(1);Checks.Is(!Recents.Closed().Any(),"not while it runs");running.Clear();Checks.Is(Recents.Of("NOTEPAD")==note,"its icon is the same when it opens again");Recents.Drop(note);Checks.Is(!Recents.Closed().Any(),"it can be taken away");opt.Recent=false;Recents.Clear();
+
+  Checks.Is(Status.Week(new DateTime(2026,12,30))==53&&Status.Week(new DateTime(2027,1,4))==1&&Status.Week(new DateTime(2024,12,30))==1,"numbers of weeks follow ISO 8601");
+  Media.Now=new Media.State{Active=true,Playing=true,Title="x",Artist="",App="",AppId="Brave"};Checks.Is(Plays(IntPtr.Zero,"brave")&&!Plays(IntPtr.Zero,"Discord"),"the pause on a thumbnail belongs to the program that plays");Media.Now=new Media.State();
+  var tile=bar.buttons[3];bar.Hop(tile);Wait(110);double up=tile.RenderTransform.Value.OffsetY;Wait(1100);Checks.Is(up<-3&&tile.RenderTransform.Value.OffsetY==0,"an icon that calls hops twice ("+up.ToString("0")+" px)");
+  // Caps Lock is pressed only when nobody is at the keyboard
+  var idle=new LastInput{size=8};GetLastInputInfo(ref idle);if((uint)Environment.TickCount-idle.time>8000){WatchCaps();int was=capsWas;keybd_event(0x14,0,0,UIntPtr.Zero);keybd_event(0x14,0,2,UIntPtr.Zero);Wait(120);WatchCaps();int now=capsWas;keybd_event(0x14,0,0,UIntPtr.Zero);keybd_event(0x14,0,2,UIntPtr.Zero);Wait(120);WatchCaps();Checks.Is(now!=was&&capsWas==was,"Caps Lock is noticed and put back");}else Console.WriteLine("info  somebody is typing, Caps Lock is not touched");
+  Wait(300);Checks.Is(moving==0&&metronome==null,"nothing is left running");bar.retired=true;bar.Close();
  }
  public static void MotionChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.Speed=1;opt.Magnify=false;opt.Media=true;opt.Split=false;pins=Profile.LoadPins();

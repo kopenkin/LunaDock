@@ -31,7 +31,7 @@ partial class Luna{
   settle=new DispatcherTimer(DispatcherPriority.Normal);settle.Tick+=delegate{settle.Stop();if(!bars.Any(b=>b.Busy))Pump();};
   foreach(var range in new[]{new uint[]{3,3},new uint[]{0x16,0x17},new uint[]{0x8001,0x8003},new uint[]{0x800C,0x800C},new uint[]{0x8017,0x8018}})
    hooks.Add(SetWinEventHook(range[0],range[1],IntPtr.Zero,changed,0,0,2));
-  WatchNetwork();shellEars=new ShellEars();
+  WatchNetwork();shellEars=new ShellEars();ApplyKeys();Usb.Look();
   if(hooks.Contains(IntPtr.Zero))Log.Write("some window notifications are not available");
  }
  static void Unlisten(){foreach(var h in hooks)if(h!=IntPtr.Zero)UnhookWinEvent(h);hooks.Clear();if(shellEars!=null){shellEars.Stop();shellEars=null;}}
@@ -87,7 +87,7 @@ partial class Luna{
    cls.Length=0;GetClassName(h,cls,180);
    image=MainProgram(image);Track(h,System.IO.Path.GetFileNameWithoutExtension(image),image,cls.ToString(),pid);return true;},IntPtr.Zero);
   // Names are kept only while a process still has windows, so a reused number is never mistaken.
-  images=alive;
+  images=alive;Recents.Note(extras.Values.Where(x=>running.ContainsKey(x[3])&&!Pinned(x[3])));
  }
 
  static readonly HashSet<string> shellParts=new HashSet<string>{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd","Windows.UI.Core.CoreWindow","XamlExplorerHostIslandWindow","MultitaskingViewFrame","ForegroundStaging","TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"};

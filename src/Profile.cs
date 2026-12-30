@@ -17,8 +17,9 @@ public class Options{
  // Look: Auto 1 follows Windows, 2 uses Tint. Accent 0 usual, 1 Windows, 2 cover, 3 AccentColor.
  public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1;public string Tint="#2B3A55",AccentColor="#AC98FF";
  public bool ActiveAccent=false,Labels=false,Divider=false,ClockSeconds=false,HideDate=false;
+ public bool SnipKey=true,SwitchKey=true,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
  // Order of the right block and what is hidden in it.
- public string Block="tray,lang,net,sound,bell,clock,gear",BlockHidden="";
+ public string Block="tray,usb,lang,net,snip,sound,bell,clock,gear,desk",BlockHidden="";
  public int Round=65,Shade=29;
  public static Options Read(string file){
   using(var f=File.OpenRead(file))return (Options)new XmlSerializer(typeof(Options)).Deserialize(f);}

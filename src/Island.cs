@@ -23,17 +23,19 @@ partial class Luna{
   if(island==null)island=new Island(this);island.Tell(key,face,text,detail,level,middle<0?mid:middle,click);}
 
  sealed class Island:Window{
-  const double Wide=520,High=78;
-  readonly Luna owner;readonly Border pill,face;readonly TextBlock text,detail,number;readonly Border rail,fill;readonly ScaleTransform scale=new ScaleTransform(.4,.4);
-  readonly DispatcherTimer timer=new DispatcherTimer();string shown="";Action click;double last=-1;
+  sealed class Act{public string Key,Text,Detail;public FrameworkElement Face;public double Level;public Action Click;public DateTime Until;}
+  const double Wide=560,High=262;
+  readonly Luna owner;readonly Border pill,face,ring,ringFace,rail,fill;readonly Grid inside=new Grid();readonly StackPanel row,stage;readonly TextBlock text,detail,number;readonly ScaleTransform scale=new ScaleTransform(.4,.4);
+  readonly DispatcherTimer timer=new DispatcherTimer(),care=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
+  Act now,before;double last=-1;Border big;Action sync;DateTime near;int turns;
   public readonly string Colors=Accent+Back("#F4F6FD","#302653","#272834");
-  public string Text{get{return text.Text;}}public string Number{get{return number.Text;}}public bool Shown{get{return shown!="";}}public string Key{get{return shown;}}
+  public string Text{get{return text.Text;}}public string Number{get{return number.Text;}}public bool Shown{get{return now!=null;}}public string Key{get{return now==null?"":now.Key;}}
+  public string Beside{get{return before==null?"":before.Key;}}public bool Expanded{get{return big!=null;}}public Size Room{get{return new Size(pill.ActualWidth,pill.ActualHeight);}}
   public Island(Luna host){
    owner=host;Title="Luna Dock · Капсула";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;
-   Width=Wide;Height=High;if(testing)Opacity=0;
-   string ink=opt.Theme==1?"#20263B":"#FFFFFF";
-   pill=Status.Sheet(23);pill.Height=46;pill.HorizontalAlignment=HorizontalAlignment.Center;pill.VerticalAlignment=VerticalAlignment.Center;pill.Padding=new Thickness(9,0,18,0);pill.Effect=Shadow(12,3,.35);pill.RenderTransform=scale;pill.RenderTransformOrigin=new Point(.5,1);
-   var row=new StackPanel{Orientation=Orientation.Horizontal};pill.Child=row;
+   Width=Wide;Height=High;if(testing)Opacity=0;string ink=opt.Theme==1?"#20263B":"#FFFFFF";
+   pill=Status.Sheet(23);pill.Height=46;pill.Effect=Shadow(12,3,.35);pill.Child=inside;pill.Cursor=System.Windows.Input.Cursors.Hand;
+   row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(9,0,18,0),HorizontalAlignment=HorizontalAlignment.Center};inside.Children.Add(row);
    face=new Border{Width=30,Height=30,Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(face);
    var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center};row.Children.Add(words);
    text=Label("",13.5,ink,true);text.MaxWidth=300;text.TextTrimming=TextTrimming.CharacterEllipsis;words.Children.Add(text);
@@ -41,43 +43,67 @@ partial class Luna{
    rail=Box(3,Paint(opt.Theme==1?"#C9CFDF":"#4A4C5C"));rail.Width=130;rail.Height=6;rail.Margin=new Thickness(14,0,0,0);rail.VerticalAlignment=VerticalAlignment.Center;
    fill=Box(3,Paint(Accent));fill.HorizontalAlignment=HorizontalAlignment.Left;fill.Width=0;rail.Child=fill;row.Children.Add(rail);
    number=Label("",13,ink,true);number.Width=42;number.TextAlignment=TextAlignment.Right;row.Children.Add(number);
-   Content=new Grid{Children={pill}};
+   // The event before this one waits beside it in a small circle.
+   ring=Status.Sheet(23);ring.Width=0;ring.Height=46;ring.Effect=Shadow(12,3,.35);ring.Opacity=0;ring.Cursor=System.Windows.Input.Cursors.Hand;ringFace=new Border{Width=30,Height=30};ring.Child=ringFace;
+   bool top=host.reverse&&!host.vertical;var edge=top?VerticalAlignment.Top:VerticalAlignment.Bottom;pill.VerticalAlignment=ring.VerticalAlignment=edge;
+   stage=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=edge,RenderTransform=scale,RenderTransformOrigin=new Point(.5,top?0:1)};stage.Children.Add(pill);stage.Children.Add(ring);Content=new Grid{Children={stage}};
    SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
-   pill.MouseLeftButtonUp+=delegate{var c=click;Leave();if(c!=null)c();};
-   timer.Tick+=delegate{if(pill.IsMouseOver)return;Leave();};
+   pill.MouseLeftButtonUp+=(o,e)=>{if(big!=null)return;if(Key=="track"&&Expand())return;var c=now==null?null:now.Click;Leave();if(c!=null)c();};
+   ring.MouseLeftButtonUp+=delegate{Swap();};
+   timer.Tick+=delegate{if(big!=null||pill.IsMouseOver||ring.IsMouseOver)return;if(before!=null&&before.Until>DateTime.UtcNow){var b=before;Beside1(null);Apply(b);Wait(Math.Max(900,(b.Until-DateTime.UtcNow).TotalMilliseconds));}else Leave();};
+   care.Tick+=delegate{if(big==null){care.Stop();return;}if(sync!=null)sync();if(pill.IsMouseOver){near=DateTime.UtcNow;Pressed();return;}if(Pressed()||(DateTime.UtcNow-near).TotalSeconds>2.5)Collapse();};
+   Closed+=delegate{timer.Stop();care.Stop();if(big!=null)Media.Follow(false);};
   }
+  void Wait(double ms){timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();}
   public void Tell(string key,FrameworkElement picture,string title,string more,double level,double middle,Action onClick){
-   click=onClick;face.Child=picture;text.Text=title;detail.Text=more??"";detail.Visibility=String.IsNullOrEmpty(more)?Visibility.Collapsed:Visibility.Visible;
-   bool bar=level>=0;rail.Visibility=number.Visibility=bar?Visibility.Visible:Visibility.Collapsed;
-   if(bar){
-    double to=130*Math.Max(0,Math.Min(1,level));number.Text=Math.Round(level*100)+" %";
-    // The bar runs on from where it is, so a turn of the wheel looks like one movement.
-    if(shown==key&&last>=0)fill.BeginAnimation(WidthProperty,new DoubleAnimation(to,TimeSpan.FromMilliseconds(130)));else{fill.BeginAnimation(WidthProperty,null);fill.Width=to;}
-   }
-   last=level;Put(middle);
-   bool fresh=shown=="";shown=key;if(!IsVisible)Show();
-   if(fresh)Grow(1,1,true);
-   timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(bar?1300:2800);timer.Start();
+   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick};double stay=level>=0?1300:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
+   if(big!=null){if(key!=Key){act.Until=DateTime.UtcNow.AddSeconds(4);Beside1(act);}return;}
+   if(before!=null&&before.Key==key)Beside1(null);
+   else if(now!=null&&now.Key!=key&&now.Until>DateTime.UtcNow.AddMilliseconds(300)){var old=now;old.Until=DateTime.UtcNow.AddMilliseconds(stay+1700);face.Child=null;Beside1(old);}
+   bool fresh=now==null;Apply(act);Put(middle);if(!IsVisible)Show();if(fresh)Grow(1,1,true);Wait(stay);
   }
+  void Apply(Act a){
+   bool same=now!=null&&now.Key==a.Key;now=a;face.Child=a.Face;text.Text=a.Text;detail.Text=a.Detail??"";detail.Visibility=String.IsNullOrEmpty(a.Detail)?Visibility.Collapsed:Visibility.Visible;
+   bool bar=a.Level>=0;rail.Visibility=number.Visibility=bar?Visibility.Visible:Visibility.Collapsed;
+   if(bar){
+    double to=130*Math.Max(0,Math.Min(1,a.Level)),from=fill.Width;number.Text=Math.Round(a.Level*100)+" %";fill.Width=to;
+    // The bar runs on from where it is, so a turn of the wheel looks like one movement.
+    if(same&&last>=0&&Moves)fill.BeginAnimation(WidthProperty,To(from,to,140));
+   }
+   last=a.Level;}
+  void Beside1(Act a){
+   before=a;ringFace.Child=a==null?null:a.Face;double from=ring.Width,to=a==null?0:46;if(from==to)return;int turn=++turns;if(a!=null)ring.BorderThickness=new Thickness(1);
+   Run(220,p=>{if(turn!=turns)return;double w=from+(to-from)*Soft(p);ring.Width=w;ring.Margin=new Thickness(w/46*8,0,0,0);ring.Opacity=w/46;},()=>{if(turn==turns&&to==0)ring.BorderThickness=new Thickness(0);});}
+  public void Swap(){if(before==null||now==null||big!=null)return;var a=before;var b=now;b.Until=a.Until=DateTime.UtcNow.AddSeconds(5);ringFace.Child=null;face.Child=null;before=b;ringFace.Child=b.Face;Apply(a);Wait(2800);}
+  // The song opens into a player in the same place.
+  public bool Expand(){
+   if(big!=null||owner.status==null||!Media.Now.Active)return false;
+   big=owner.status.PlayerSheet(out sync);big.Background=null;big.BorderThickness=new Thickness(0);big.Opacity=0;big.VerticalAlignment=VerticalAlignment.Top;big.HorizontalAlignment=HorizontalAlignment.Center;big.Measure(new Size(326,500));double w=pill.ActualWidth,h=big.DesiredSize.Height;
+   timer.Stop();inside.Children.Add(big);inside.ClipToBounds=true;pill.Cursor=null;near=DateTime.UtcNow;Pressed();care.Start();Media.Follow(true);var mine=big;
+   Run(330,p=>{if(big!=mine)return;double q=Soft(p);pill.Width=w+(326-w)*q;pill.Height=46+(h-46)*q;pill.CornerRadius=new CornerRadius(23-4*q);row.Opacity=Math.Max(0,1-p*3);mine.Opacity=Math.Max(0,(p-.3)/.7);});
+   row.IsHitTestVisible=false;return true;}
+  public void Collapse(){
+   if(big==null)return;var old=big;big=null;sync=null;care.Stop();Media.Follow(false);old.IsHitTestVisible=false;double h=pill.Height,w=pill.Width;row.Measure(new Size(600,46));double to=Math.Min(480,row.DesiredSize.Width+2);
+   Run(260,p=>{double q=Soft(p);pill.Width=w+(to-w)*q;pill.Height=h+(46-h)*q;pill.CornerRadius=new CornerRadius(19+4*q);old.Opacity=Math.Max(0,1-p*2.5);row.Opacity=Math.Max(0,(p-.4)/.6);},()=>{inside.Children.Remove(old);inside.ClipToBounds=false;if(big!=null)return;pill.Width=Double.NaN;pill.Height=46;row.IsHitTestVisible=true;pill.Cursor=System.Windows.Input.Cursors.Hand;});
+   Wait(1100);}
   void Put(double middle){
    double x,y;
    if(owner.vertical){var w=owner.screen.WorkingArea;x=w.Left/owner.scale+(w.Width/owner.scale-Wide)/2;y=w.Bottom/owner.scale-High-12;}
    else{x=owner.Left+middle-Wide/2;y=owner.reverse?owner.Top+owner.edge+owner.ph-4:owner.Top+owner.edge-High+6;}
    var b=owner.screen.Bounds;x=Math.Max(b.Left/owner.scale,Math.Min(b.Right/owner.scale-Wide,x));
    // Near the corner the window stops at the edge of the screen and the capsule moves inside it.
-   double want=owner.vertical?Wide/2:owner.Left+middle-x;pill.Margin=new Thickness(Math.Max(0,want*2-Wide),0,Math.Max(0,Wide-want*2),0);
+   double want=owner.vertical?Wide/2:owner.Left+middle-x;stage.Margin=new Thickness(Math.Max(0,want*2-Wide),16,Math.Max(0,Wide-want*2),16);
    if(Left!=x)Left=x;if(Top!=y)Top=y;
   }
   void Grow(double size,double opacity,bool open){
-   bool move=SystemParameters.ClientAreaAnimation;var time=Time(!move?1:open?330:170);
+   bool move=Moves;var time=Time(!move?1:open?330:170);if(move)Keep(380);
    var ease=open?(IEasingFunction)new BackEase{Amplitude=.45,EasingMode=EasingMode.EaseOut}:new QuadraticEase{EasingMode=EasingMode.EaseIn};
    var a=new DoubleAnimation(size,time){EasingFunction=ease};
    scale.BeginAnimation(ScaleTransform.ScaleXProperty,a);scale.BeginAnimation(ScaleTransform.ScaleYProperty,a);
-   if(move)Keep(380);var fade=new DoubleAnimation(opacity,TimeSpan.FromMilliseconds(!move?1:open?140:170));
-   if(!open)fade.Completed+=delegate{if(shown=="")Hide();};
-   if(open)pill.BeginAnimation(OpacityProperty,new DoubleAnimation(pill.Opacity<1&&IsVisible?pill.Opacity:0,1,TimeSpan.FromMilliseconds(140)));else pill.BeginAnimation(OpacityProperty,fade);
+   if(open){stage.BeginAnimation(OpacityProperty,new DoubleAnimation(stage.Opacity<1&&IsVisible?stage.Opacity:0,1,TimeSpan.FromMilliseconds(140)));return;}
+   var fade=new DoubleAnimation(opacity,TimeSpan.FromMilliseconds(!move?1:170));fade.Completed+=delegate{if(now==null){Hide();face.Child=null;Beside1(null);}};stage.BeginAnimation(OpacityProperty,fade);
   }
-  public void Leave(){if(shown=="")return;timer.Stop();shown="";click=null;last=-1;Grow(.4,0,false);}
+  public void Leave(){if(now==null)return;if(big!=null)Collapse();timer.Stop();now=null;last=-1;Grow(.4,0,false);}
  }
 
  // ---- what is worth telling

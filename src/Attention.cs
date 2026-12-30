@@ -21,6 +21,7 @@ partial class Luna{
   protected override void WndProc(ref System.Windows.Forms.Message m){
    // 8006 asks for attention. The end of blinking and a withdrawn request look the same (6), so neither is used.
    if(m.Msg==id&&id!=0){long code=m.WParam.ToInt64();if(code==0x8006)Called(m.LParam);else if(code==4||code==0x8004)Answered(m.LParam);else if(code==8)WatchLanguage();}
+   else if(m.Msg==0x312)Hot(m.WParam.ToInt32());else if(m.Msg==0x219)Usb.Look();
    base.WndProc(ref m);
   }
   public void Stop(){DeregisterShellHookWindow(Handle);DestroyHandle();}
@@ -29,7 +30,7 @@ partial class Luna{
  static IntPtr MainWindow(IntPtr h){var top=GetAncestor(h,3);return top!=IntPtr.Zero&&!tracked.Contains(h)&&tracked.Contains(top)?top:h;}
  static void Called(IntPtr h){
   h=MainWindow(h);if(h==IntPtr.Zero||h==MainWindow(GetForegroundWindow()))return;
-  if(attention.Add(h))foreach(var b in bars)b.Check();
+  if(!attention.Add(h))return;foreach(var b in bars){b.Check();for(int i=0;i<b.items.Count;i++)if(NamesOf(b.items[i]).Any(Calling))b.Hop(b.buttons[i]);}
  }
  static void Answered(IntPtr h){
   if(attention.Count>0&&h!=IntPtr.Zero&&attention.Remove(MainWindow(h)))foreach(var b in bars)b.Check();}

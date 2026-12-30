@@ -43,13 +43,14 @@ partial class Luna{
  string path="",label=name;
  try{path=image;var desc=FileVersionInfo.GetVersionInfo(path).FileDescription;if(!String.IsNullOrWhiteSpace(desc))label=desc;}catch{}
  if(name=="-explorer"){path=Environment.GetFolderPath(Environment.SpecialFolder.Windows)+@"\explorer.exe";label="Проводник";}
- extras[name]=new[]{label,path,path,name};
+ extras[name]=Recents.Of(name)??new[]{label,path,path,name};
  }
  static readonly string[] StartTile={"Пуск","","","-start"};
  static int PinOffset {get{return opt.StartPanel?1:0;}}
  static List<string[]> AllItems(){
  var list=new List<string[]>(pins);if(opt.StartPanel)list.Insert(0,StartTile);
  if(opt.Live&&!testing)list.AddRange(extras.Values.Where(x=>running.ContainsKey(x[3])&&!Pinned(x[3])).OrderBy(x=>x[0]));
+ if(opt.Live)list.AddRange(Recents.Closed());
  if(opt.Bin&&(!testing||binInTests))list.Add(BinTile);
  return list;}
  Point origin;string[] grab,hover;bool dragging;
@@ -68,9 +69,12 @@ partial class Luna{
  if(windows.TryGetValue(NameFor(p),out group)){
  // The window that asks for attention comes first.
  var calling=group.FirstOrDefault(attention.Contains);
- if(calling!=IntPtr.Zero)h=calling;else if(group.Contains(foreground))h=foreground;}
+ if(calling!=IntPtr.Zero)h=calling;else if(group.Contains(foreground)){
+ // The window that was used longest ago comes next, so every click shows another one.
+ if(opt.ClickNext&&group.Count>1){AnimateTask(group.Last(),tile,false);return;}
+ h=foreground;}}
  AnimateTask(h,tile,h==foreground);return;}
- if(pins.Contains(p)||Profile.Groups.Values.Any(g=>g.Contains(p)))Launch(p);
+ if(pins.Contains(p)||Recents.Has(p)||Profile.Groups.Values.Any(g=>g.Contains(p)))Launch(p);
  }
  void ClosePeek(){
  hoverTimer.Stop();if(peek!=null){var old=peek;peek=null;old.Leave();}

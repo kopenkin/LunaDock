@@ -176,6 +176,8 @@ partial class Luna{
  Choices("Мониторы",new[]{"Все","Основной"},opt.Primary?1:0,n=>opt.Primary=n==1);
  Choices("Автоскрытие",new[]{"Выкл","По окну","Всегда"},opt.Hide,n=>opt.Hide=n);
  Choices("Анимация окон",new[]{"Затухание","Джинн","Выкл"},!opt.GenieEffect?2:opt.SoftFade?0:1,n=>{opt.GenieEffect=n!=2;opt.SoftFade=n==0;});
+ Toggle("Щелчок по значку перебирает окна программы",opt.ClickNext,n=>opt.ClickNext=n);
+ Toggle("Недавно закрытые программы за чертой",opt.Recent,n=>{opt.Recent=n;Recents.Clear();dirty=true;});
  Toggle("Подсказки при наведении",opt.Tips,n=>opt.Tips=n);
  if(System.Windows.Forms.Screen.AllScreens.Length>1){
  Toggle("Открывать приложение на экране, где нажат значок",opt.OpenHere,n=>opt.OpenHere=n);
@@ -220,10 +222,11 @@ partial class Luna{
  void Head(string text){var h=Label(text,12.5,muted,true);h.Margin=new Thickness(6,body.Children.Count==0?0:12,0,7);body.Children.Add(h);}
  void Swatches(string name,string current,Action<string> action){
   var line=new StackPanel{Orientation=Orientation.Horizontal};
-  foreach(string color in new[]{"#AC98FF","#0A84FF","#32D2C9","#34C759","#FFCC00","#FF9500","#FF453A","#FF4FD8","#2B3A55","#1C1C1E"}){
+  foreach(string color in new[]{"#AC98FF","#0A84FF","#32D2C9","#34C759","#FFCC00","#FF9500","#FF453A","#FF4FD8","#2B3A55"}){
    string c=color;bool on=String.Equals(current,c,StringComparison.OrdinalIgnoreCase);var ring=new Border{Width=28,Height=28,CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(2),BorderBrush=on?Paint(white):Brushes.Transparent,Cursor=Cursors.Hand,Margin=new Thickness(1,0,1,0),Background=Brushes.Transparent};
    ring.Child=new Border{CornerRadius=new CornerRadius(10),Width=20,Height=20,Background=Paint(c),BorderThickness=new Thickness(1),BorderBrush=Paint("#40FFFFFF")};AutomationProperties.SetName(ring,c);
    ring.MouseLeftButtonUp+=delegate{action(c);Change(true);Rebuild();};line.Children.Add(ring);}
+  var eye=Btn("\uEF3C",()=>Snip.Start(Snip.Colour,c=>{action(Hex(c));Change(true);Rebuild();if(studio!=null)studio.Activate();}),false,36);eye.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");eye.Padding=new Thickness(0);eye.ToolTip="Взять цвет с экрана";eye.Margin=new Thickness(6,0,0,0);line.Children.Add(eye);
   var more=Btn("Другой…",()=>{using(var d=new System.Windows.Forms.ColorDialog{FullOpen=true}){var now=Parse(current,"#AC98FF");d.Color=System.Drawing.Color.FromArgb(now.R,now.G,now.B);if(d.ShowDialog()==System.Windows.Forms.DialogResult.OK){action("#"+d.Color.R.ToString("X2")+d.Color.G.ToString("X2")+d.Color.B.ToString("X2"));Change(true);Rebuild();}}},false,84);more.Margin=new Thickness(8,0,0,0);line.Children.Add(more);
   Row(name,line);}
  // A small dock drawn with the options of the style.
@@ -279,7 +282,7 @@ partial class Luna{
   Head("Правый блок");
   Toggle("Секунды на часах",opt.ClockSeconds,n=>opt.ClockSeconds=n);
   Toggle("Дата под часами",!opt.HideDate,n=>opt.HideDate=!n);
-  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук и яркость"},{"bell","Уведомления"},{"clock","Часы"},{"gear","Настройки"}};
+  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук и яркость"},{"bell","Уведомления"},{"snip","Снимок экрана"},{"usb","Съёмные диски (когда вставлены)"},{"desk","Рабочий стол"},{"clock","Часы"},{"gear","Настройки"}};
   var order=Status.Order();
   for(int i=0;i<order.Count;i++){
    int at=i;string id=order[i];var line=new StackPanel{Orientation=Orientation.Horizontal};
@@ -288,10 +291,15 @@ partial class Luna{
  }
  void TrickPage(){
   Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
+  Toggle("Снимок и текст с экрана: Ctrl + Alt + S"+(taken.Contains(KeySnip)?"  (занято)":""),opt.SnipKey,n=>opt.SnipKey=n);
+  Toggle("Все окна карточками: Alt + Ё"+(taken.Contains(KeyAll)?"  (занято)":""),opt.SwitchKey,n=>opt.SwitchKey=n);
   Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
   Toggle("Колокольчик: уведомления и буфер обмена",opt.Bell,n=>{opt.Bell=n;if(n)Notices.Start();});
   Toggle("Корзина в конце дока",opt.Bin,n=>opt.Bin=n);
   Toggle("Язык рядом с курсором при переключении",opt.LanguageSign,n=>opt.LanguageSign=n);
+  Toggle("Caps Lock в капсуле",opt.CapsSign,n=>opt.CapsSign=n);
+  Toggle("Значок подпрыгивает, когда приложение зовёт",opt.Hop,n=>opt.Hop=n);
+  Toggle("Номера недель в календаре",opt.Weeks,n=>opt.Weeks=n);
   Toggle("Значок подпрыгивает при запуске",opt.Bounce,n=>opt.Bounce=n);
   Toggle("Скорость сети вместо значка",opt.NetSpeed,n=>opt.NetSpeed=n);
   var city=Field(opt.City??"");city.Width=230;AutomationProperties.SetName(city,"Город для погоды");

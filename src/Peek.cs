@@ -43,7 +43,7 @@ partial class Luna{
  }
 
  class Peek:Window{
-  sealed class Card{public Border frame,cross,shift;public TextBlock title;public IntPtr source,thumb;}
+  sealed class Card{public Border frame,cross,shift,play;public TextBlock title;public IntPtr source,thumb;}
   readonly double CardW=208*Zoom,CardH=46+108*Zoom;static double Zoom{get{return new[]{.8,1,1.35}[Math.Max(0,Math.Min(2,opt.PeekSize))];}}
   readonly List<Card> cards=new List<Card>();readonly Canvas canvas=new Canvas();
   readonly Luna owner;readonly FrameworkElement button;readonly double dpi;
@@ -56,7 +56,7 @@ partial class Luna{
    Title="Luna Dock · Окна";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;ShowActivated=false;Topmost=true;
    Background=Paint(Back("#E7EBF4","#352B56","#242630"));Content=canvas;
    Arrange();Fill();
-   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);if(Moves){SetLong(Own,-20,GetLong(Own,-20)|0x80000);Alpha(0);}};
+   SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);Rounded(Own);if(Moves){SetLong(Own,-20,GetLong(Own,-20)|0x80000);Alpha(0);}};
    timer.Tick+=delegate{if(IsMouseOver||owner.hover!=null)missed=0;else if(++missed>=3)owner.ClosePeek();};
    MouseWheel+=(o,e)=>{Scroll(e.Delta>0?-1:1);e.Handled=true;};
    Closed+=delegate{timer.Stop();foreach(var c in cards)Free(c);cards.Clear();};
@@ -101,7 +101,7 @@ partial class Luna{
    var frame=card.frame=Box(10,Paint("#16FFFFFF"));frame.Width=CardW-8;frame.Height=CardH-8;frame.Cursor=Cursors.Hand;
    frame.BorderThickness=new Thickness(1.5);frame.BorderBrush=attention.Contains(h)?Paint(AttentionColor):Brushes.Transparent;
    var grid=new Grid();frame.Child=grid;
-   var text=card.title=Label(Caption(h),12,light?"#232436":"#FAF9FF",true);text.TextTrimming=TextTrimming.CharacterEllipsis;text.VerticalAlignment=VerticalAlignment.Top;text.Margin=new Thickness(8,5,Screen.AllScreens.Length>1?60:32,0);grid.Children.Add(text);
+   var text=card.title=Label(Caption(h),12,light?"#232436":"#FAF9FF",true);text.TextTrimming=TextTrimming.CharacterEllipsis;text.VerticalAlignment=VerticalAlignment.Top;bool sings=Plays(h,AppName);int spots=(Screen.AllScreens.Length>1?2:1)+(sings?1:0);text.Margin=new Thickness(8,5,4+28*spots,0);grid.Children.Add(text);
    var mark=Label("\uE711",10,light?"#232436":"#FFFFFF");mark.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");mark.HorizontalAlignment=HorizontalAlignment.Center;
    var cross=card.cross=Box(7,Paint(light?"#18000000":"#24FFFFFF"));cross.Width=24;cross.Height=22;cross.Child=mark;cross.HorizontalAlignment=HorizontalAlignment.Right;cross.VerticalAlignment=VerticalAlignment.Top;cross.Margin=new Thickness(0,3,3,0);cross.Opacity=0;
    System.Windows.Automation.AutomationProperties.SetName(cross,"Закрыть окно");grid.Children.Add(cross);
@@ -115,6 +115,11 @@ partial class Luna{
     shift.MouseEnter+=delegate{shift.Background=Paint("#5B7CF0");};shift.MouseLeave+=delegate{shift.Background=Paint(light?"#18000000":"#24FFFFFF");};
     shift.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;
      var from=Screen.FromHandle(h);var all=Screen.AllScreens;int at=Array.FindIndex(all,s=>s.DeviceName==from.DeviceName);MoveTo(h,from,all[(at+1)%all.Length]);};
+   }
+   if(sings){
+    var sign=Symbol(Media.Now.Playing?"\uE769":"\uE768",11,light?"#232436":"#FFFFFF");var play=card.play=Box(7,Paint(light?"#18000000":"#24FFFFFF"));play.Width=24;play.Height=22;play.Child=sign;play.HorizontalAlignment=HorizontalAlignment.Right;play.VerticalAlignment=VerticalAlignment.Top;play.Margin=new Thickness(0,3,3+28*(spots-1),0);
+    System.Windows.Automation.AutomationProperties.SetName(play,"Пауза или воспроизведение");grid.Children.Add(play);play.MouseEnter+=delegate{play.Background=Paint("#5B7CF0");};play.MouseLeave+=delegate{play.Background=Paint(light?"#18000000":"#24FFFFFF");};
+    play.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;sign.Text=sign.Text=="\uE769"?"\uE768":"\uE769";Media.Toggle();};
    }
    frame.MouseLeftButtonUp+=delegate{owner.ClosePeek();owner.AnimateTask(h,button,false);};
    frame.MouseDown+=(o,e)=>{if(e.ChangedButton==MouseButton.Middle){e.Handled=true;Dismiss(card);}};
