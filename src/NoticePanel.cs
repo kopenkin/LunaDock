@@ -33,7 +33,7 @@ partial class Luna{
   Border noticeSheet,soundSheet,playerSheet;public double PanelWidth{get{return Math.Max(326,Used);}}double PanelOffset{get{return Width-8-PanelWidth;}}
   void FitPanels(){
    Action<bool,Popup,Border> fit=(on,p,sheet)=>{if(!on||p==null||sheet==null||sheet.Width==PanelWidth)return;sheet.Width=PanelWidth;p.HorizontalOffset=PanelOffset;};
-   fit(noticesOpen,notices,noticeSheet);fit(soundOpen,sound,soundSheet);fit(playerOpen,player,playerSheet);}
+   fit(noticesOpen,notices,noticeSheet);fit(soundOpen,sound,soundSheet);fit(playerOpen,player,playerSheet);fit(calendarOpen,calendar,calendarSheet);}
   public Border NoticeSheet(int page=0){
    noticePage=page;var box=noticeSheet=Sheet(19);box.Width=PanelWidth;box.Padding=new Thickness(12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));noticeStack=new StackPanel();box.Child=noticeStack;DrawNotices();return box;}
   static string Age(DateTime t){

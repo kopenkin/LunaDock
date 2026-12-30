@@ -127,30 +127,33 @@ partial class Luna {
   void CalendarView(FrameworkElement anchor){
    if(calendarOpen){Conceal(calendar);return;}
    ClosePanels();
-   var box=Sheet(19);box.Padding=new Thickness(14);
+   var box=calendarSheet=Sheet(19);box.Width=PanelWidth;box.Padding=new Thickness(14);
    var stack=new StackPanel();box.Child=stack;
    DateTime month=DateTime.Today.AddDays(1-DateTime.Today.Day);
    Action draw=null;draw=delegate{
-    stack.Children.Clear();if(Weather.On)stack.Children.Add(WeatherView());var head=new StackPanel{Orientation=Orientation.Horizontal};
-    head.Children.Add(ControlBox(Label("‹",22,ink),36,"Назад",()=>{month=month.AddMonths(-1);draw();}));
+    stack.Children.Clear();if(Weather.On)stack.Children.Add(WeatherView());var head=new DockPanel{Margin=new Thickness(0,0,0,4)};
+    var older=ControlBox(Label("‹",22,ink),40,"Назад",()=>{month=month.AddMonths(-1);draw();});var newer=ControlBox(Label("›",22,ink),40,"Вперёд",()=>{month=month.AddMonths(1);draw();});DockPanel.SetDock(older,Dock.Left);DockPanel.SetDock(newer,Dock.Right);head.Children.Add(older);head.Children.Add(newer);
     head.Children.Add(ControlBox(Label(ru.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",ru)),15,ink,true),180,"Сегодня",()=>{month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);draw();}));
-    head.Children.Add(ControlBox(Label("›",22,ink),36,"Вперёд",()=>{month=month.AddMonths(1);draw();}));
     stack.Children.Add(head);
     var cells=new UniformGrid{Columns=opt.Weeks?8:7};if(opt.Weeks)cells.Children.Add(new Border());
     foreach(string wd in new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}){var label=Label(wd,12,secondary,true);label.TextAlignment=TextAlignment.Center;label.Height=25;cells.Children.Add(label);}
     var start=month.AddDays(-(((int)month.DayOfWeek+6)%7));
     for(int i=0;i<42;i++){var dt=start.AddDays(i);bool today=dt==DateTime.Today;
      if(opt.Weeks&&i%7==0){var week=Label(Week(dt).ToString(),11,secondary);week.TextAlignment=TextAlignment.Center;week.Opacity=.55;week.Width=30;cells.Children.Add(week);}
-     var cell=Box(11,today?Paint(opt.Accent==0?"#BBAAFF":Accent):Brushes.Transparent);cell.Width=32;cell.Height=30;cell.Margin=new Thickness(1);
+     var cell=Box(11,today?Paint(opt.Accent==0?"#BBAAFF":Accent):Brushes.Transparent);cell.Width=36;cell.Height=30;cell.Margin=new Thickness(1);
      var label=Label(dt.Day.ToString(),13,today?opt.Accent==0?"#1D1539":OnAccent:ink,today);label.TextAlignment=TextAlignment.Center;
      cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
     stack.Children.Add(cells);
    };draw();redrawCalendar=draw;Weather.Ask();
-   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=Width-333};
+   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=true,Child=box,HorizontalOffset=PanelOffset};
    calendar.Closed+=delegate{calendarOpen=false;};calendarOpen=true;Reveal(calendar);CloseOutside();
   }
   // By ISO 8601: the week belongs to the year of its Thursday.
   public static int Week(DateTime d){var t=d.AddDays(3-((int)d.DayOfWeek+6)%7);return (t.DayOfYear-1)/7+1;}
+  Border calendarSheet;
+#if TEST
+  public void Days(){CalendarView(plate);}public Border CalendarBody{get{return calendarSheet;}}
+#endif
   Action redrawCalendar;public void WeatherChanged(){if(calendarOpen&&redrawCalendar!=null)redrawCalendar();}
   public FrameworkElement WeatherView(){
    var box=new StackPanel{Margin=new Thickness(4,0,4,10)};var s=Weather.Now;
