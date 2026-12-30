@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Net.NetworkInformation;
+
+partial class Luna {
+ Status status;
+ [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint tid);
+ // Asked once at start and again only when Windows reports a change.
+ static volatile bool networkChanged=true;static bool online;
+ static void WatchNetwork(){
+  NetworkChange.NetworkAvailabilityChanged+=delegate{networkChanged=true;};
+  NetworkChange.NetworkAddressChanged+=delegate{networkChanged=true;};
+ }
+ static bool Online(){
+  if(networkChanged){networkChanged=false;try{online=NetworkInterface.GetIsNetworkAvailable();}catch{}}
+  return online;
+ }
+ partial class Status : Window {
+  const double width=326;
+  public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
+  Border mark;public void UpdateMark(){if(mark!=null)mark.Visibility=Update.Found!=null?Visibility.Visible:Visibility.Collapsed;}
+  Border plate;double PanelOffset{get{return Width-width-8;}}
+  TextBlock time,date,lang,net;
+  Popup calendar;
+  protected string ink,secondary;
+  bool calendarOpen,soundOpen;string look="";
+  bool open{get{return calendarOpen||soundOpen||playerOpen;}}
+  static CultureInfo ru=CultureInfo.GetCultureInfo("ru-RU");
+  public Status(){
+   Title="Luna Dock · Часы";ShowInTaskbar=false;ShowActivated=false;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+   AllowsTransparency=true;Topmost=true;Background=Brushes.Transparent;WindowStartupLocation=WindowStartupLocation.Manual;
+   MouseRightButtonUp+=delegate{Settings();};
+   Closed+=delegate{foreach(var p in new[]{calendar,sound,bubble,player})if(p!=null)p.IsOpen=false;};
+  }
+  protected Border ControlBox(FrameworkElement content,double w,string hint,Action click){
+   var b=Box(11,Brushes.Transparent);b.Height=43;b.Width=w;b.Cursor=Cursors.Hand;b.Child=content;
+   content.HorizontalAlignment=HorizontalAlignment.Center;content.VerticalAlignment=VerticalAlignment.Center;
+   if(opt.Tips)b.ToolTip=hint;
+   b.MouseEnter+=delegate{b.Background=Paint(opt.Theme==1?"#20000000":"#28FFFFFF");};
+   b.MouseLeave+=delegate{b.Background=Brushes.Transparent;};
+   b.MouseLeftButtonUp+=delegate{click();};return b;
+  }
+  static void Open(string uri){
+   try{Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});}catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}}
+  protected TextBlock Glyph(string glyph){
+   var t=Label(glyph,20,ink);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");return t;}
+  public void Place(Luna host){
+   var w=DockArea(host.screen);
+   bool light=opt.Theme==1;
+   ink=light?"#20263B":"#FFFFFF";secondary=light?"#475170":"#E2E5F7";
+   double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
+   if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
+   // The contents are rebuilt only when their appearance changes.
+   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Round+"|"+opt.Shade+"|"+host.scale;
+   if(key==look){Tick();return;}look=key;
+   plate=Plate(h);plate.Width=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;
+   var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};plate.Child=row;
+   var arrow=ControlBox(Glyph("\uE70E"),39,"Скрытые значки Windows",delegate{});
+   bool hadTray=false;
+   arrow.PreviewMouseLeftButtonDown+=delegate{hadTray=IsWindowVisible(Overflow());};
+   arrow.MouseLeftButtonUp+=delegate{
+    var pt=arrow.PointToScreen(new Point(arrow.ActualWidth/2,0));
+    Tray(host.screen.Bounds,(int)pt.X,(int)((Top+6)*host.scale),hadTray);hadTray=false;};
+   if(opt.Media)row.Children.Add(MediaButtons());else mediaBox=null;
+   row.Children.Add(arrow);
+   lang=Label("",14,ink,true);
+   row.Children.Add(ControlBox(lang,41,"Параметры клавиатуры",()=>Open("ms-settings:typing")));
+   net=Glyph("\uE839");
+   row.Children.Add(ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status")));
+   row.Children.Add(VolumeButton());
+   var divider=Box(1,Paint(light?"#45000000":"#50FFFFFF"));divider.Width=1;divider.Height=28;divider.Margin=new Thickness(6,0,6,0);row.Children.Add(divider);
+   var clock=new StackPanel();
+   time=Label("",22,ink,true);date=Label("",11.5,secondary,true);
+   time.TextAlignment=date.TextAlignment=TextAlignment.Center;
+   time.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;time.LineHeight=26;
+   time.RenderTransformOrigin=new Point(.5,.5);
+   clock.Children.Add(time);clock.Children.Add(date);
+   row.Children.Add(ControlBox(clock,83,"Календарь",()=>CalendarView(clock)));
+   var gear=new Grid();gear.Children.Add(Glyph("\uE713"));
+   mark=Box(4,Paint(AttentionColor));mark.Width=mark.Height=8;mark.HorizontalAlignment=HorizontalAlignment.Right;mark.VerticalAlignment=VerticalAlignment.Top;mark.IsHitTestVisible=false;gear.Children.Add(mark);UpdateMark();
+   row.Children.Add(ControlBox(gear,39,"Настройки Luna Dock",Settings));
+   Tick();MediaChanged();
+  }
+  void CalendarView(FrameworkElement anchor){
+   if(calendarOpen){calendar.IsOpen=false;return;}
+   if(JustClosed(calendar))return;ClosePanels();
+   if(calendar!=null)closed.Remove(calendar);
+   var box=Sheet(19);box.Padding=new Thickness(14);
+   var stack=new StackPanel();box.Child=stack;
+   DateTime month=DateTime.Today.AddDays(1-DateTime.Today.Day);
+   Action draw=null;draw=delegate{
+    stack.Children.Clear();var head=new StackPanel{Orientation=Orientation.Horizontal};
+    head.Children.Add(ControlBox(Label("‹",22,ink),36,"Назад",()=>{month=month.AddMonths(-1);draw();}));
+    head.Children.Add(ControlBox(Label(ru.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",ru)),15,ink,true),180,"Сегодня",()=>{month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);draw();}));
+    head.Children.Add(ControlBox(Label("›",22,ink),36,"Вперёд",()=>{month=month.AddMonths(1);draw();}));
+    stack.Children.Add(head);
+    var cells=new UniformGrid{Columns=7};
+    foreach(string wd in new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}){var label=Label(wd,12,secondary,true);label.TextAlignment=TextAlignment.Center;label.Height=25;cells.Children.Add(label);}
+    var start=month.AddDays(-(((int)month.DayOfWeek+6)%7));
+    for(int i=0;i<42;i++){var dt=start.AddDays(i);bool today=dt==DateTime.Today;
+     var cell=Box(11,today?Paint("#BBAAFF"):Brushes.Transparent);cell.Width=32;cell.Height=30;cell.Margin=new Thickness(1);
+     var label=Label(dt.Day.ToString(),13,today?"#1D1539":ink,today);label.TextAlignment=TextAlignment.Center;
+     cell.Child=label;cell.Opacity=dt.Month==month.Month?1:.4;cells.Children.Add(cell);}
+    stack.Children.Add(cells);
+   };draw();
+   calendar=new Popup{PlacementTarget=this,Placement=PlacementMode.Top,AllowsTransparency=true,StaysOpen=false,Child=box,HorizontalOffset=PanelOffset+1};
+   var mine=calendar;calendar.Closed+=delegate{closed[mine]=DateTime.UtcNow;calendarOpen=false;};calendarOpen=true;calendar.IsOpen=true;CloseOutside();
+  }
+  // Align the visible edges of the glyphs, including narrow leading and trailing digits.
+  static Rect ClockInk(TextBlock text){
+   var face=new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
+   var fmt=new FormattedText(text.Text,ru,FlowDirection.LeftToRight,face,text.FontSize,text.Foreground,VisualTreeHelper.GetDpi(text).PixelsPerDip);
+   return fmt.BuildGeometry(new Point(-fmt.Width/2,0)).Bounds;
+  }
+  public void SetClock(DateTime now){
+   string value=now.ToString("HH:mm",ru),day=now.ToString("ddd, d MMM",ru).TrimEnd('.');
+   if(time.Text==value&&date.Text==day)return;
+   time.Text=value;date.Text=day;
+   var target=ClockInk(date);
+   time.FontSize=Math.Max(19,Math.Min(23,target.Width/2.42));
+   var digits=ClockInk(time);
+   if(digits.Width<=0||target.Width<=0)return;
+   double sx=target.Width/digits.Width;
+   time.RenderTransform=new MatrixTransform(sx,0,0,1,target.X-sx*digits.X,0);
+  }
+  public void Tick(){
+   SetClock(DateTime.Now);
+   try{uint pid;int id=(int)(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),out pid)).ToInt64()&65535);string code=CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant();if(lang.Text!=code)lang.Text=code;}catch{lang.Text="—";}
+   string link=Online()?"\uE839":"\uE774";if(net.Text!=link)net.Text=link;
+  }
+  public void UpdateVisibility(Luna host,double x,double y){
+   bool near=x>=PlateLeft-8&&x<=Left+Width&&y>=Top&&y<=Top+Height+opt.Inset;
+   bool hide=host.full||((opt.Hide==2||opt.Hide==1&&host.covered)&&studio==null&&!near&&!open);
+   if(hide==IsVisible){if(hide)Hide();else Show();}
+  }
+ }
+}

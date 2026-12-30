@@ -1,0 +1,503 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Forms=System.Windows.Forms;
+
+// Checks.exe guard1|guard2|guard3|profile|toasts|sound|monitors|windows|media|extras|update|dock --profile <empty folder>
+// Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
+class Checks{
+ static int failed;
+ public static void Is(bool ok,string what){Console.WriteLine((ok?"ok    ":"FAIL  ")+what);if(!ok)failed++;}
+ [STAThread]static int Main(string[] args){
+  Log.Name="checks";Console.OutputEncoding=System.Text.Encoding.UTF8;
+  try{
+   if(args[0]=="fakedock")return FakeDock();
+   if(args[0].StartsWith("guard"))GuardChecks(args[0]);
+   if(args[0]=="profile")ProfileChecks();
+   if(args[0]=="window")return FakeWindow(args);
+   if(args[0]=="sound")Luna.SoundChecks();
+   if(args[0]=="monitors")Luna.MonitorChecks();
+   if(args[0]=="windows")Luna.WindowChecks();
+   if(args[0]=="media")Luna.MediaChecks();
+   if(args[0]=="extras")Luna.ExtraChecks();
+   if(args[0]=="update")Luna.UpdateChecks(args.Contains("--online"));
+   if(args[0]=="toasts")Luna.ToastChecks();
+   if(args[0]=="dock")Luna.DockChecks();
+  }catch(Exception ex){Console.WriteLine("FAIL  "+ex);failed++;}
+  Console.WriteLine(failed==0?"PASSED":"FAILED "+failed);return failed;
+ }
+ // ---------------------------------------------------------------- guard
+ public static IntPtr Toast(int x,int y,int w,int h){return Tray.Window("LunaTestToast",x,y,w,h);}
+ sealed class Tray:Forms.NativeWindow{
+  delegate IntPtr Proc(IntPtr h,uint m,IntPtr w,IntPtr l);
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct Class{public uint style;public Proc proc;public int a,b;public IntPtr module,icon,cursor,brush;public string menu,name;}
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern ushort RegisterClass(ref Class c);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr CreateWindowEx(int ex,string cls,string title,int style,int x,int y,int w,int h,IntPtr parent,IntPtr menu,IntPtr module,IntPtr param);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr DefWindowProc(IntPtr h,uint m,IntPtr w,IntPtr l);
+  static readonly Proc proc=DefWindowProc;static bool registered;
+  [DllImport("user32.dll")]static extern bool SetLayeredWindowAttributes(IntPtr h,uint key,byte alpha,uint flags);
+  public static IntPtr Window(string cls,int x,int y,int w,int h){
+   var c=new Class{proc=proc,name=cls};RegisterClass(ref c);
+   var made=CreateWindowEx(0x80800A8,cls,"",unchecked((int)0x80000000),x,y,w,h,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);SetLayeredWindowAttributes(made,0,0,2);return made;}
+  public static IntPtr Create(int x){
+   if(!registered){var c=new Class{proc=proc,name="LunaTestTray"+Paths.Tag};RegisterClass(ref c);registered=true;}
+   return CreateWindowEx(0x8000080,"LunaTestTray"+Paths.Tag,"",unchecked((int)0x90000000),x,-3000,300,40,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);}
+ }
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr h,int n);
+ [DllImport("ntdll.dll")]static extern int NtSuspendProcess(IntPtr p);
+ [DllImport("ntdll.dll")]static extern int NtResumeProcess(IntPtr p);
+ static readonly List<IntPtr> trays=new List<IntPtr>();
+ static bool Shown{get{return trays.All(IsWindowVisible);}}
+ static bool Hidden{get{return trays.All(h=>!IsWindowVisible(h));}}
+ static long Until(Func<bool> test,int ms){
+  var t=Stopwatch.StartNew();while(t.ElapsedMilliseconds<ms){Forms.Application.DoEvents();if(test())return t.ElapsedMilliseconds;Thread.Sleep(2);}return -1;}
+ static bool Stays(Func<bool> test,int ms){return Until(()=>!test(),ms)<0;}
+ static Process Run(string file,string arguments){
+  return Process.Start(new ProcessStartInfo(Paths.Root+file,arguments+Paths.ProfileArgument){UseShellExecute=false,CreateNoWindow=true});}
+ // An invisible ordinary window of another program.
+ sealed class Ghost:Forms.Form{protected override bool ShowWithoutActivation{get{return true;}}
+  public bool Calm;protected override Forms.CreateParams CreateParams{get{var p=base.CreateParams;if(Calm)p.ExStyle|=0x8040000;return p;}}}
+ [StructLayout(LayoutKind.Sequential)]struct FlashInfo{public int size;public IntPtr h;public uint flags,count,timeout;}
+ [DllImport("user32.dll")]static extern bool FlashWindowEx(ref FlashInfo i);
+ static int FakeWindow(string[] a){
+  int left=int.Parse(a[1]),top=int.Parse(a[2]);bool plain=a[3]=="full";
+  if(a[3]=="args"){File.WriteAllLines(AppDomain.CurrentDomain.BaseDirectory+"args.txt",a.Skip(4));return 0;}
+  var f=new Ghost{Calm=a[3]=="off"||a[3]=="ask"||a[3]=="flash",Text="Luna test window",Opacity=0,StartPosition=Forms.FormStartPosition.Manual,Bounds=new System.Drawing.Rectangle(left,top,900,600)};
+  if(plain){f.FormBorderStyle=Forms.FormBorderStyle.None;f.Bounds=Forms.Screen.FromPoint(new System.Drawing.Point(left+5,top+5)).Bounds;}
+  if(a[3]=="max")f.WindowState=Forms.FormWindowState.Maximized;
+  if(a[3]=="min")f.WindowState=Forms.FormWindowState.Minimized;
+  if(a[3]=="off"){f.Opacity=1;f.Text="Документ "+a[4]+" · Luna";f.BackColor=System.Drawing.Color.FromArgb(70+40*int.Parse(a[4]),110,200-30*int.Parse(a[4]));}
+  // Asks a question before closing, like an editor with unsaved work.
+  if(a[3]=="ask")f.FormClosing+=(o,e)=>{e.Cancel=true;var q=new Ghost{Calm=true,Opacity=0,Text="Save?"};var t=new Forms.Timer{Interval=1300};t.Tick+=delegate{t.Stop();q.Close();};t.Start();q.ShowDialog(f);};
+  if(a[3]=="flash"){var t=new Forms.Timer{Interval=1200};t.Tick+=delegate{t.Stop();var i=new FlashInfo{size=Marshal.SizeOf(typeof(FlashInfo)),h=f.Handle,flags=2,count=3};FlashWindowEx(ref i);};t.Start();}
+  // Restores its own position after it appears, as some programs do.
+  if(a[3]=="stubborn")f.Shown+=delegate{var t=new Forms.Timer{Interval=200};t.Tick+=delegate{t.Stop();f.Location=new System.Drawing.Point(left,top);};t.Start();};
+  var end=new Forms.Timer{Interval=9000};end.Tick+=delegate{f.Close();};end.Start();Forms.Application.Run(f);return 0;
+ }
+ // A dock without windows: only the heartbeat that the guard listens to.
+ static int FakeDock(){
+  using(var pulse=new Pulse(Process.GetCurrentProcess().Id,true)){
+   Thread.Sleep(700);pulse.Ready=true;
+   for(int i=1;i<1200;i++){pulse.Beat=i;Thread.Sleep(100);}
+  }
+  return 0;
+ }
+ static void Options(bool replace){new Options{Replace=replace,Reserve=false}.Store(Paths.Data);}
+ static Process dock,guard;
+ static void Start(){dock=Run("Checks.exe","fakedock");guard=Run("LunaShell.exe",dock.Id+" watch");}
+ static void End(){try{dock.Kill();}catch{}guard.WaitForExit(6000);}
+ static void GuardChecks(string part){
+  trays.Add(Tray.Create(0));trays.Add(Tray.Create(400));
+  string marker=Paths.SafeMarker,state=Paths.Data+"taskbar-hidden";
+  Options(true);File.Delete(marker);File.Delete(state);long ms;
+  if(part=="guard1"){
+  Start();
+  Is(Stays(()=>Shown,450),"taskbar stays until the dock is ready");
+  Is(Until(()=>Hidden,3000)>=0,"taskbar is hidden once the dock is ready");
+  Is(File.Exists(state),"hidden state is recorded on disk");
+  long worst=0;for(int i=0;i<5;i++){ShowWindowAsync(trays[0],4);Until(()=>IsWindowVisible(trays[0]),500);worst=Math.Max(worst,Until(()=>Hidden,3000));Thread.Sleep(60);}
+  Is(worst<200,"taskbar shown by Windows is hidden again, worst "+worst+" ms");
+  NtSuspendProcess(dock.Handle);
+  ms=Until(()=>Shown,8000);Is(ms>=0,"dock hangs: taskbar is back after "+ms+" ms (limit 2000 in tests, 8000 in the product)");
+  Is(Stays(()=>Shown,1500),"taskbar stays while the dock hangs");
+  NtResumeProcess(dock.Handle);
+  Is(Until(()=>Hidden,6000)>=0,"dock responds again: replacement continues");
+  dock.Kill();ms=Until(()=>Shown,4000);Is(ms>=0,"dock is killed: taskbar is back after "+ms+" ms");
+  guard.WaitForExit(4000);Is(guard.HasExited&&!File.Exists(state),"guard ends and clears the record");
+  }
+  if(part=="guard2"){
+
+  Start();Until(()=>Hidden,5000);guard.Kill();guard.WaitForExit(2000);
+  Is(Hidden&&File.Exists(state),"guard is killed: taskbar left hidden, record kept");
+  Options(false);guard=Run("LunaShell.exe",dock.Id+" watch");
+  Is(Until(()=>Shown,5000)>=0&&Stays(()=>Shown,500),"next guard repairs the leftover state");
+  End();
+
+  Options(true);Start();Until(()=>Hidden,5000);
+  using(var r=Run("LunaShell.exe","--restore")){ms=Until(()=>Shown,4000);r.WaitForExit(6000);Is(ms>=0&&r.ExitCode==0,"restore command works in "+ms+" ms");}
+  Is(Stays(()=>Shown,2000),"guard does not hide the taskbar again");
+  Is(File.Exists(marker)&&!guard.HasExited,"safe mode is remembered, guard is alive");
+  End();
+  Start();Is(Stays(()=>Shown,3000),"safe mode survives a restart");
+  File.Delete(marker);using(var e=EventWaitHandle.OpenExisting(@"Local\LunaReload"+dock.Id))e.Set();
+  Is(Until(()=>Hidden,3000)>=0,"replacement starts again after an explicit request");
+
+  End();}
+  if(part=="guard3"){
+  Start();Until(()=>Hidden,5000);NtSuspendProcess(guard.Handle);NtSuspendProcess(dock.Handle);
+  using(var r=Run("LunaShell.exe","--restore")){ms=Until(()=>Shown,9000);r.WaitForExit(9000);Is(ms>=0&&r.ExitCode==0,"both processes hang: restore command works in "+ms+" ms");}
+  Is(Stays(()=>Shown,700),"taskbar stays");End();
+
+  File.Delete(marker);Start();
+  for(int i=0;i<3;i++){Until(()=>Hidden,8000);NtSuspendProcess(dock.Handle);Until(()=>Shown,8000);NtResumeProcess(dock.Handle);}
+  Is(Until(()=>File.Exists(marker),3000)>=0&&Stays(()=>Shown,2500),"three hangs in a row lead to safe mode");
+  End();File.Delete(marker);
+  }
+ }
+ // ---------------------------------------------------------------- profile
+ static string Link(string file){dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));dynamic l=shell.CreateShortcut(file);return l.TargetPath+"|"+l.Arguments+"|"+l.WorkingDirectory+"|"+l.IconLocation;}
+ static void ProfileChecks(){
+  // The folder of the test build holds a copy of the 1.x list whose shortcuts point to a temporary folder.
+  string temp=Paths.Data+@"source\";Directory.CreateDirectory(temp);
+  var source=File.ReadAllLines(Paths.Root+"pins-installed.tsv").Where(l=>l.Length>0).Select(l=>l.Split('\t')).ToList();
+  var links=new Dictionary<string,string>();
+  foreach(var p in source)if(p[1].EndsWith(".lnk")){string to=temp+Path.GetFileName(p[1]);File.Copy(p[1],to,true);links[p[0]]=Link(to);p[1]=p[2]=to;}
+  File.WriteAllLines(Paths.Root+"pins.tsv",source.Select(p=>String.Join("\t",p)));
+  File.WriteAllText(Paths.Root+"style.xml",File.ReadAllText(Paths.Root+"style-installed.xml"));
+  var opt=Profile.LoadOptions();var pins=Profile.LoadPins();
+  Is(opt.Size==47&&opt.Replace&&!opt.GenieEffect&&opt.Opacity==20,"look and behaviour of 1.x imported");
+  Is(pins.Count==source.Count&&pins.Select(p=>p[0]).SequenceEqual(source.Select(p=>p[0])),pins.Count+" pins imported in the same order");
+  Is(pins.Select(p=>p[3]).SequenceEqual(source.Select(p=>p[3])),"process names kept");
+  Is(links.All(l=>{var p=pins.First(x=>x[0]==l.Key);return p[1].StartsWith(Paths.Data+"Shortcuts")&&Link(p[1])==l.Value;}),links.Count+" own shortcuts have the same target, arguments, folder and icon");
+  Is(!File.ReadAllText(Paths.Data+"pins.tsv").Contains(Paths.Data+"Shortcuts"),"stored paths do not depend on the profile location");
+  Directory.Delete(temp,true);
+  var again=Profile.LoadPins();
+  Is(again.Where(p=>p[1].EndsWith(".lnk")).All(p=>File.Exists(p[1])),"originals deleted: every shortcut still works");
+
+  string file=Paths.Data+"pins.tsv";var full=File.ReadAllBytes(file);
+  Profile.SavePins(again);
+  File.WriteAllBytes(file,full.Take(full.Length/2).ToArray());
+  Is(Profile.LoadPins().Count==source.Count,"half written list: last good copy is used");
+  Is(Profile.LoadPins().Count==source.Count&&File.ReadAllBytes(file).Length==full.Length,"and the main list is repaired");
+  File.WriteAllText(file,"");Is(Profile.LoadPins().Count==source.Count,"empty file is recognised as damage");
+  File.WriteAllText(Paths.Data+"pins.tmp","rubbish");Is(Profile.LoadPins().Count==source.Count,"interrupted save is ignored");
+  Profile.SavePins(new List<string[]>());Is(Profile.LoadPins().Count==0,"a list emptied by the user stays empty");
+  Profile.SavePins(again);
+
+  opt.Size=61;opt.Store(Paths.Data);opt.Size=62;opt.Store(Paths.Data);
+  File.WriteAllText(Paths.Data+"style.xml","<Options><Size>6");
+  Is(global::Options.Load(Paths.Data).Size==61,"damaged settings: last good copy is used");
+  opt.Size=47;opt.Store(Paths.Data);
+  Is(global::Options.Load(Paths.Data).Size==47,"damaged file never replaces the good copy");File.WriteAllText(Paths.Data+"style.xml","x");
+  Is(global::Options.Load(Paths.Data).Size==61,"good copy survived the damaged one");opt.Store(Paths.Data);
+
+  var chat=source.First(p=>p[3]=="ChatGPT")[2];string stale=System.Text.RegularExpressions.Regex.Replace(chat,@"_\d+\.\d+\.\d+\.\d+_","_1.0.0.0_");
+  Is(stale!=chat&&!File.Exists(stale)&&Profile.CurrentPackagePath(stale).Equals(chat,StringComparison.OrdinalIgnoreCase)&&File.Exists(chat),"icon of a Store app is found after its version changes");
+ }
+}
+partial class Luna{
+ static void Save(FrameworkElement e,string name){
+  e.Measure(new Size(400,900));e.Arrange(new Rect(e.DesiredSize));e.UpdateLayout();
+  var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)e.ActualWidth,(int)e.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(e);
+  var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+name))png.Save(f);}
+ public static void SoundChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();pins=Profile.LoadPins();opt.Hide=0;
+  int raised=0;Sound.Changed+=delegate{raised++;foreach(var b in bars)b.status.SoundChanged();};
+  Sound.Start();Sound.Update(true);Sound.Drain();Wait(150);var s=Sound.Now;
+  Checks.Is(s.Available,"output device answers, volume "+s.Percent+" %, muted: "+s.Mute);
+  Checks.Is(s.Devices.Count>0&&s.Devices.Count(d=>d.Current)==1,s.Devices.Count+" devices, one is current: "+String.Join(" / ",s.Devices.Select(d=>(d.Current?"* ":"")+d.Name)));
+  Checks.Is(s.Apps.All(a=>a.Name.Length>0&&a.Volume>=0&&a.Volume<=1),s.Apps.Count+" applications in the mixer: "+String.Join(" / ",s.Apps.Select(a=>a.Name+" "+Math.Round(a.Volume*100))));
+  if(!s.Available)return;
+  float start=s.Volume;bool mute=s.Mute;
+  try{
+   if(!mute){
+    // Two percent there and back, then a fast spin of the wheel that ends where it began.
+    int step=start>.5?-1:1;raised=0;var t=Stopwatch.StartNew();Sound.Nudge(step);long instant=t.ElapsedMilliseconds;int shown=Sound.Now.Percent;Sound.Drain();Wait(200);
+    Checks.Is(instant<30&&shown==Sound.Now.Percent&&Math.Abs(Sound.Now.Percent-(int)Math.Round(start*100)-2*step)<=1,"wheel changes the volume by 2 %, number reacts in "+instant+" ms");
+    Checks.Is(raised>=2,"Windows confirms the change by an event ("+raised+")");
+    int before=Sound.Now.Percent;for(int i=0;i<10;i++){Sound.Nudge(i<5?step:-step);Wait(8);}Sound.Drain();Wait(200);
+    Checks.Is(Math.Abs(Sound.Now.Percent-before)<=1,"fast wheel movement loses no steps");
+   }else Checks.Is(true,"sound is muted by the user, volume is left alone");
+  }finally{if(!mute){Sound.SetVolume(start);Sound.Drain();}Wait(150);}
+  Checks.Is(Math.Abs(Sound.Now.Volume-start)<.011&&Sound.Now.Mute==mute,"original volume is back: "+Sound.Now.Percent+" %");
+  string current=s.Devices.First(d=>d.Current).Id;Sound.Use(current);Sound.Drain();Wait(300);Sound.Drain();
+  Checks.Is(Sound.Now.Devices.First(d=>d.Current).Id==current&&!File.ReadAllText(Paths.Data+"checks.log").Contains("not changed"),"Windows accepts the choice of a device (the current one was chosen again)");
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
+  for(int theme=0;theme<3;theme++){opt.Theme=theme;bar.ClearTiles();bar.SetItems(AllItems());bar.Place();Save(bar.status.SoundSheet(),"sound"+theme+".png");}
+  Checks.Is(true,"panel drawn in three themes");
+  bar.status.Click();var panel=bar.status.Panel;var body=(FrameworkElement)panel.Child;body.Opacity=0;Wait(350);
+  var tl=body.PointToScreen(new Point(0,0));double foot=tl.Y+body.ActualHeight*bar.scale,plate=(bar.status.Top+8)*bar.scale;var area=bar.screen.Bounds;
+  Checks.Is(panel.IsOpen&&foot<=plate+1&&foot>plate-40&&tl.X>=area.Left&&tl.X+body.ActualWidth*bar.scale<=area.Right&&tl.Y>=area.Top,"panel opens above the clock, gap "+(plate-foot).ToString("0")+" px, right margin "+(area.Right-tl.X-body.ActualWidth*bar.scale).ToString("0")+" px");
+  panel.IsOpen=false;bar.status.Click();Checks.Is(!bar.status.Panel.IsOpen,"the click that closes the panel does not open it again");
+  Wait(320);bar.status.Click();Checks.Is(bar.status.Panel.IsOpen,"the next click opens it");bar.status.Click();Checks.Is(!bar.status.Panel.IsOpen,"and one more closes it");Wait(200);
+  raised=0;Sound.Update(false);Wait(1500);
+  Checks.Is(raised<=3,"nothing polls the sound while the panel is closed ("+raised+" events in 1.5 s)");
+  bar.retired=true;bar.Close();
+ }
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+ static bool Soon(Func<bool> test,int ms=4000){for(int i=0;i<ms/40;i++){if(test())return true;Wait(40);}return test();}
+ // A silent player of our own. The music of the user is neither read nor touched.
+ public static void MediaChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Media=true;pins=Profile.LoadPins();
+  SetCurrentProcessExplicitAppUserModelID("Luna.Test");Media.Only="Luna.Test";
+  string wav=Paths.Data+"silence.wav";int rate=8000,seconds=90;
+  using(var w=new BinaryWriter(File.Create(wav))){int n=rate*seconds;w.Write("RIFF".ToCharArray());w.Write(36+n);w.Write("WAVEfmt ".ToCharArray());w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(rate);w.Write(rate);w.Write((short)1);w.Write((short)8);w.Write("data".ToCharArray());w.Write(n);w.Write(Enumerable.Repeat((byte)128,n).ToArray());}
+  int changes=0;Media.Changed+=delegate{changes++;foreach(var b in bars)if(b.status.MediaChanged())b.Place();};
+  Media.Start();Media.Drain();
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
+  double narrow=bar.status.Used,left=bar.status.Left;Checks.Is(!Media.Now.Active&&narrow==326,"nothing plays: the block has its usual width");
+  var player=new Windows.Media.Playback.MediaPlayer{Volume=0};
+  var item=new Windows.Media.Playback.MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav)));
+  var show=item.GetDisplayProperties();show.Type=Windows.Media.MediaPlaybackType.Music;show.MusicProperties.Title="Тихая песня";show.MusicProperties.Artist="Luna";item.ApplyDisplayProperties(show);
+  player.CommandManager.NextBehavior.EnablingRule=Windows.Media.Playback.MediaCommandEnablingRule.Always;int next=0;
+  player.CommandManager.NextReceived+=(o,e)=>{Interlocked.Increment(ref next);e.Handled=true;};
+  player.Source=item;player.Play();
+  try{
+   Checks.Is(Soon(()=>Media.Now.Playing&&Media.Now.Title=="Тихая песня"&&Media.Now.Artist=="Luna"),"title and artist appear by themselves");
+   Checks.Is(bar.status.Used==narrow+95&&bar.status.Left==left,"the block grows to the left, its window does not move");
+   Checks.Is(Soon(()=>Math.Abs(Media.Now.Length-seconds)<2),"length is known: "+Media.Now.Length.ToString("0")+" s");
+   Media.Toggle();Checks.Is(Soon(()=>Media.Now.Active&&!Media.Now.Playing),"pause works");
+   Media.Toggle();Checks.Is(Soon(()=>Media.Now.Playing),"play works");
+   Checks.Is(Media.Now.CanNext&&!Media.Now.CanPrevious,"only possible buttons are enabled");
+   Media.Next();Checks.Is(Soon(()=>next==1),"next track reaches the program");
+   if(Media.Now.CanSeek){Media.Follow(true);Media.Seek(40);Checks.Is(Soon(()=>Math.Abs(Media.Now.Second-40)<4),"seeking works: "+Media.Now.Second.ToString("0")+" s");Console.WriteLine("info  player itself is at "+player.PlaybackSession.Position.TotalSeconds.ToString("0")+" s");Media.Follow(false);}
+   else Console.WriteLine("info  this player does not allow seeking");
+   Save(bar.status.PlayerSheet(),"player.png");
+   var face=(FrameworkElement)bar.status.Content;var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)face.ActualWidth,(int)face.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(face);
+   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+"block.png"))png.Save(f);
+   Wait(300);changes=0;Wait(1500);Checks.Is(changes<=2,"nothing is redrawn while the panel is closed ("+changes+" events in 1.5 s)");
+  }finally{player.Dispose();}
+  Checks.Is(Soon(()=>!Media.Now.Active&&bar.status.Used==narrow),"the player closed: the block is narrow again");
+  Checks.Is(!File.Exists(Paths.Data+"checks.log")||!File.ReadAllText(Paths.Data+"checks.log").Contains("песня"),"titles are not written to the log");
+  bar.retired=true;bar.Close();
+ }
+ public static void ExtraChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;pins=Profile.LoadPins();
+  // Commands of real applications: counted, not printed.
+  int with=0,commands=0;bool files=true,quiet=true;long worst=0;
+  foreach(var p in pins.Where(x=>!IsGroup(x))){var t=Stopwatch.StartNew();var l=Jump.Ask(p,IntPtr.Zero);worst=Math.Max(worst,t.ElapsedMilliseconds);if(l.Tasks.Count>0)with++;commands+=l.Tasks.Count;files&=l.Tasks.All(e=>File.Exists(e.Target)&&e.Title.Length>0);quiet&=Jump.RecentAllowed||l.Recent.Count==0;}
+  Checks.Is(with>0&&files,commands+" commands of "+with+" applications, slowest menu "+worst+" ms");
+  Checks.Is(quiet,"recent files follow the Windows switch (now "+(Jump.RecentAllowed?"on":"off")+")");
+
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
+  int count=pins.Count;var names=pins.Select(p=>p[0]).ToList();var one=pins[4];var two=pins[5];var three=pins[6];
+  NewGroup(one);Wait(150);var g=pins[4];Checks.Is(IsGroup(g)&&pins.Count==count&&bar.items.Contains(g),"a folder takes the place of the icon");
+  IntoGroup(two,g);Wait(100);g=pins[4];IntoGroup(three,g);Wait(400);g=pins[4];
+  Checks.Is(pins.Count==count-2&&Inside(g).SequenceEqual(new[]{one,two,three})&&bar.buttons.Count==pins.Count+PinOffset,"two more icons move inside");
+  Checks.Is(Pinned(NameFor(two)),"an application in a folder gets no second icon");
+  running[NameFor(two)]=new IntPtr(1);opt.Dots=true;bar.Check();Checks.Is(bar.dots[bar.items.IndexOf(g)].Opacity==1,"the strip of the folder shows a running application inside");running.Clear();
+  var again=Profile.LoadPins();var saved=again[4];
+  Checks.Is(again.Count==count-2&&IsGroup(saved)&&Inside(saved).Select(p=>p[0]).SequenceEqual(new[]{one[0],two[0],three[0]}),"the folder is there after a restart");
+  Save(bar.FolderSheet(saved),"folder.png");pins=again;Refresh();Wait(100);
+  var tile=bar.buttons[bar.items.IndexOf(saved)];bar.OpenFolder(saved,tile);var body=(FrameworkElement)bar.folder.Child;body.Opacity=0;Wait(300);
+  var c=body.PointToScreen(new Point(body.ActualWidth/2,body.ActualHeight));var m=tile.PointToScreen(new Point(tile.ActualWidth/2,0));
+  Checks.Is(Math.Abs(c.X-m.X)<3&&c.Y<m.Y&&m.Y-c.Y<60,"it opens centred above its icon, gap "+(m.Y-c.Y).ToString("0")+" px");bar.CloseFolder();Wait(100);Checks.Is(bar.folder==null,"and closes");
+  bar.Menu(pins[2]);bar.popup.Opacity=0;Wait(250);
+  {var look=(FrameworkElement)System.Windows.Media.VisualTreeHelper.GetChild(bar.popup,0);bar.popup.Opacity=1;var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.popup.ActualWidth,(int)bar.popup.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);image.Render(look);
+   var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using(var f=File.Create(Paths.Data+"menu.png"))png.Save(f);}
+  bar.popup.IsOpen=false;Wait(100);
+
+  Profiles.Save(Profiles.FileOf("Проба"));int size=opt.Size;
+  Dissolve(saved);Wait(150);Checks.Is(pins.Select(p=>p[0]).SequenceEqual(names),"a dissolved folder returns the icons in the old order");
+  opt.Size=70;opt.Theme=2;opt.Store(Paths.Data);Profile.SavePins(pins);
+  Profiles.Load(Profiles.FileOf("Проба"));opt=Profile.LoadOptions();pins=Profile.LoadPins();
+  Checks.Is(opt.Size==size&&pins.Count==count-2&&IsGroup(pins[4])&&Inside(pins[4]).Count==3,"a loaded profile brings back settings, icons and the folder");
+  Profiles.Load(Profiles.FileOf(Profiles.Previous));opt=Profile.LoadOptions();pins=Profile.LoadPins();
+  Checks.Is(opt.Size==70&&pins.Count==count,"the state before loading can be returned");
+  string evil=Paths.Data+"evil.luna";File.Delete(evil);using(var z=System.IO.Compression.ZipFile.Open(evil,System.IO.Compression.ZipArchiveMode.Create)){using(var w=new StreamWriter(z.CreateEntry("../../outside.txt").Open()))w.Write("x");using(var w=new StreamWriter(z.CreateEntry("style.xml").Open()))w.Write("<broken");using(var w=new StreamWriter(z.CreateEntry("pins.tsv").Open()))w.Write("bad");}
+  bool refused=false;try{Profiles.Load(evil);}catch{refused=true;}
+  Checks.Is(refused&&Profile.LoadOptions().Size==70&&Profile.LoadPins().Count==count&&!File.Exists(Path.GetFullPath(Paths.Data+"../../outside.txt")),"a damaged or hostile profile changes nothing");
+  Checks.Is(Directory.GetDirectories(Paths.Data,"import-*").Length==0,"no temporary files are left");
+
+  string helper=Paths.Root+"LunaArgs.exe",result=Paths.Root+"args.txt",link=Paths.Data+"open with.lnk",doc=Paths.Data+"Мой файл 1.txt";File.Copy(Paths.Root+"Checks.exe",helper,true);File.Delete(result);File.WriteAllText(doc,"x");
+  dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));dynamic s=shell.CreateShortcut(link);s.TargetPath=helper;s.Arguments="window 0 0 args own";s.WindowStyle=7;s.Save();
+  var pin=new[]{"Args",link,link,"LunaArgs"};Checks.Is(Accepts(pin,new[]{doc})&&!Accepts(pin,new[]{helper})&&!Accepts(StartTile,new[]{doc}),"documents go to the program, programs are pinned as before");
+  bar.OpenFiles(pin,new[]{doc});Checks.Is(Soon(()=>File.Exists(result))&&Soon(()=>{try{return File.ReadAllLines(result).SequenceEqual(new[]{"own",doc});}catch{return false;}}),"a dropped file opens through a shortcut, its own arguments are kept");
+  string inbox=Paths.Data+@"inbox\";Directory.CreateDirectory(inbox);File.Delete(inbox+Path.GetFileName(doc));bar.OpenFiles(new[]{"Inbox",inbox.TrimEnd('\\'),"","-"},new[]{doc});
+  Checks.Is(Soon(()=>File.Exists(inbox+Path.GetFileName(doc)))&&File.Exists(doc),"a file dropped on a folder is copied, the original stays");
+
+  opt.Bounce=true;var target=bar.items[3];var jumper=bar.buttons[3];bar.Bounce(target);double top=0;for(int i=0;i<30;i++){Wait(15);top=Math.Min(top,jumper.RenderTransform.Value.OffsetY);}
+  Checks.Is(top<-8&&jumping.Count==1,"the icon jumps while the program starts ("+top.ToString("0")+" px)");
+  windows[NameFor(target)]=new List<IntPtr>{new IntPtr(77)};LandOpened();Wait(250);Checks.Is(jumping.Count==0&&jumper.RenderTransform.Value.OffsetY==0,"and lands when its window appears");windows.Clear();
+  opt.Round=0;opt.Shade=0;bar.Place();Checks.Is(bar.panels[0].CornerRadius.TopLeft==0&&bar.panels[0].Effect==null,"corners and shadow follow the settings");
+  opt.Round=65;opt.Shade=29;bar.Place();Checks.Is(Math.Abs(bar.panels[0].CornerRadius.TopLeft-bar.ph*.325)<.01,"default corners are the same as before");
+  bar.retired=true;bar.Close();
+ }
+ public static void UpdateChecks(bool online){
+  opt=Profile.LoadOptions();string setup=Paths.Root+"LunaSetup.exe",place=Paths.Data+"program";Directory.CreateDirectory(place);File.WriteAllText(place+@"\LunaDock.exe","old");File.WriteAllText(place+@"\LunaShell.exe","old");Update.Target=place;
+  Action done=()=>{for(int i=0;i<1000&&Update.Busy;i++)Thread.Sleep(40);};
+  if(!online){
+   var bytes=File.ReadAllBytes(setup);string hash;using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
+   string version=FileVersionInfo.GetVersionInfo(setup).FileVersion;version=version.Substring(0,version.LastIndexOf('.'));
+   string link="https://github.com/"+Update.Source+"/releases/download/v1/LunaSetup.exe";
+   Func<string,string,string,string,string> answer=(tag,url,sum,more)=>"{\"tag_name\":\""+tag+"\","+more+"\"assets\":[{\"name\":\"LunaSetup.exe\",\"browser_download_url\":\""+url+"\",\"digest\":"+(sum==null?"null":"\"sha256:"+sum+"\"")+"}]}";
+   Checks.Is(Update.Parse(answer("v"+version,link,hash,""))!=null,"a proper release is understood");
+   Checks.Is(Update.Parse(answer("v9.0.0","https://example.com/LunaSetup.exe",hash,""))==null,"a file from another address is refused");
+   Checks.Is(Update.Parse(answer("v9.0.0",link,null,""))==null,"a file without a checksum is refused");
+   Checks.Is(Update.Parse(answer("v9.0.0",link,hash,"\"prerelease\":true,"))==null&&Update.Parse(answer("next",link,hash,""))==null,"drafts and unclear versions are ignored");
+   string json=null;byte[] file=bytes;Update.Get=u=>u.StartsWith("https://api.")?System.Text.Encoding.UTF8.GetBytes(json):file;
+   json=answer("v3.0.0",link,hash,"");Update.Check();done();Checks.Is(Update.Found==null,"the same version is not offered");
+   json=answer("v2.9.9",link,hash,"");Update.Check();done();Checks.Is(Update.Found==null,"an older version is not offered");
+   json=answer("v"+version,link,hash,"");Update.Check();done();Checks.Is(Update.Found!=null,"a newer version is offered: "+Update.Message);
+   file=bytes.Take(bytes.Length-1).ToArray();Update.Install();done();Checks.Is(File.ReadAllText(place+@"\LunaDock.exe")=="old","a damaged download changes nothing: "+Update.Message);
+   file=bytes;json=answer("v9.0.0",link,hash,"");Update.Check();done();Update.Install();done();Checks.Is(File.ReadAllText(place+@"\LunaDock.exe")=="old","a file of another version changes nothing: "+Update.Message);
+   json=answer("v"+version,link,hash,"");Update.Get=u=>{if(u.StartsWith("https://api."))throw new System.Net.WebException("",System.Net.WebExceptionStatus.NameResolutionFailure);return file;};Update.Check();done();Checks.Is(Update.Message=="Нет связи с GitHub","without a network: "+Update.Message);
+   Update.Get=u=>u.StartsWith("https://api.")?System.Text.Encoding.UTF8.GetBytes(json):file;
+  }
+  Update.Check();done();var offered=Update.Found;Checks.Is(offered!=null,(online?"GitHub answers: ":"")+Update.Message);if(offered==null)return;
+  Update.Install();done();
+  var now=FileVersionInfo.GetVersionInfo(place+@"\LunaDock.exe");Checks.Is(now.FileMajorPart==offered.Number.Major&&now.FileMinorPart==offered.Number.Minor&&now.FileBuildPart==offered.Number.Build,"downloaded, verified and installed: "+now.FileVersion);
+  string copy=File.ReadAllText(place+@"\last-backup.txt");Checks.Is(File.ReadAllText(copy+@"\LunaDock.exe")=="old","the previous version is kept for return");
+ }
+ public static void WindowChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Dots=true;opt.DotsHere=false;pins=Profile.LoadPins();
+  string helper=Paths.Root+"LunaCards.exe",name="LunaCards";File.Copy(Paths.Root+"Checks.exe",helper,true);
+  var pin=new[]{"Test",helper,helper,name};pins.Insert(5,pin);Listen();
+  Func<string,Process> open=mode=>Process.Start(new ProcessStartInfo(helper,"window -6000 -3000 "+mode){UseShellExecute=false,CreateNoWindow=true});
+  Func<List<IntPtr>> all=()=>{List<IntPtr> l;return windows.TryGetValue(name,out l)?l.ToList():new List<IntPtr>();};
+  var ghosts=new List<Process>();
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();
+  try{
+   for(int i=1;i<4;i++)ghosts.Add(open("off "+i));Wait(1300);
+   var three=all();Checks.Is(three.Count==3,"three windows found");
+   var tile=bar.buttons[bar.items.IndexOf(pin)];bar.hover=pin;
+   var peek=bar.peek=new Peek(bar,tile,name,three);peek.Show();peek.DrawThumbs();peek.Reveal();Wait(250);
+   Checks.Is(peek.Count==3,"three live thumbnails");double wide=peek.Width;
+   using(var shot=new System.Drawing.Bitmap((int)(peek.Width*bar.scale),(int)(peek.Height*bar.scale)))using(var g=System.Drawing.Graphics.FromImage(shot)){
+    g.CopyFromScreen((int)(peek.Left*bar.scale),(int)(peek.Top*bar.scale),0,0,shot.Size);shot.Save(Paths.Data+"peek.png");}
+   peek.Press(three[1]);Wait(500);
+   Checks.Is(!IsWindow(three[1])&&IsWindow(three[0])&&IsWindow(three[2]),"the cross closes exactly its window");
+   Checks.Is(bar.peek==peek&&peek.Shown.SequenceEqual(new[]{three[0],three[2]})&&peek.Count==2,"the panel stays open with the other two");
+   Checks.Is(peek.IsMouseOver||peek.Width<wide,"and fits them");
+   peek.Press(three[0]);peek.Press(three[2]);Wait(500);Checks.Is(bar.peek==null,"the last window closes the panel");
+
+   bar.hover=null;ghosts.Add(open("ask"));Wait(1000);var ask=all().FirstOrDefault();CloseTask(ask);Wait(700);
+   
+   IntPtr question=IntPtr.Zero;EnumWindows(delegate(IntPtr w,IntPtr u){if(IsWindowVisible(w)&&GetWindow(w,4)==ask)question=w;return true;},IntPtr.Zero);
+   Checks.Is(ask!=IntPtr.Zero&&IsWindow(ask)&&!IsWindowEnabled(ask)&&question!=IntPtr.Zero,"a program with unsaved work asks its question and stays open");
+   Checks.Is(Question(ask)==question,"the dock finds the question even if it appeared in the background");
+   Wait(900);Checks.Is(IsWindow(ask),"cancelling the question keeps the window");ghosts.Last().Kill();Wait(300);
+
+   var many=Enumerable.Range(1,63).Select(i=>new IntPtr(0x7FFF0000+i)).ToList();var big=new Peek(bar,tile,"many",many);
+   int page=big.Shown.Count;var top=big.Shown;big.Wheel(1);
+   Checks.Is(page<63&&page%5==0&&big.Shown.SequenceEqual(many.Skip(5).Take(page)),"63 windows: "+page+" are visible, the wheel shows the next row");
+   for(int i=0;i<20;i++)big.Wheel(1);Checks.Is(big.Shown.Last()==many.Last(),"the last one can be reached");for(int i=0;i<20;i++)big.Wheel(-1);Checks.Is(big.Shown.SequenceEqual(top),"and back");big.Close();
+
+   var dot=bar.dots[bar.items.IndexOf(pin)];string normal=dot.Background.ToString();
+   ghosts.Add(open("flash"));Wait(1000);Checks.Is(!Calling(name)&&dot.Opacity==1&&dot.Background.ToString()==normal,"open application has the usual strip");
+   var flash=all().FirstOrDefault();var others=bar.dots.Where(d=>d!=dot).Select(d=>d.Background.ToString()).Distinct().ToList();
+   Wait(900);Checks.Is(attention.Contains(flash)&&dot.Background.ToString()==Paint(AttentionColor).ToString(),"it asks for attention: the strip changes colour");
+   Checks.Is(others.Count==1&&bar.dots.Where(d=>d!=dot).All(d=>d.Background.ToString()==normal),"other strips do not");
+   Wait(2600);Checks.Is(dot.Background.ToString()!=normal&&dot.Opacity==1,"blinking is over, the colour stays");
+   bar.SetItems(AllItems());Place(bar);Checks.Is(dot.Background.ToString()!=normal,"and survives a redraw of the dock");
+   WindowChanged(IntPtr.Zero,3,flash,0,0,0,0);Checks.Is(dot.Background.ToString()==normal&&attention.Count==0,"opening the window returns the usual colour");
+   Called(flash);Checks.Is(dot.Background.ToString()!=normal,"a new request is shown again");
+   ghosts.Last().Kill();Wait(500);Checks.Is(attention.Count==0&&dot.Opacity==0,"closing the window removes the strip");
+  }finally{foreach(var g in ghosts)try{g.Kill();}catch{}Unlisten();bar.retired=true;bar.Close();}
+ }
+ static void Place(Luna b){b.Place();}
+ public static void MonitorChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};opt=Profile.LoadOptions();opt.OpenHere=true;pins=Profile.LoadPins();
+  var all=Forms.Screen.AllScreens;if(all.Length<2){Console.WriteLine("info  one screen, nothing to check");return;}
+  var a=all[0];var b=all[1];string helper=Paths.Root+"LunaWin.exe";File.Copy(Paths.Root+"Checks.exe",helper,true);
+  var pin=new[]{"Test",helper,helper,"LunaWin"};pins.Add(pin);Listen();
+  Func<string,Process> open=mode=>Process.Start(new ProcessStartInfo(helper,"window "+(a.WorkingArea.Left+200)+" "+(a.WorkingArea.Top+150)+" "+mode){UseShellExecute=false,CreateNoWindow=true});
+  Func<HashSet<IntPtr>> mine=()=>{dirty=true;Sample();List<IntPtr> l;return new HashSet<IntPtr>(windows.TryGetValue("LunaWin",out l)?l:new List<IntPtr>());};
+  Func<HashSet<IntPtr>,IntPtr> fresh=old=>mine().FirstOrDefault(h=>!old.Contains(h));
+  Func<IntPtr,string> where=h=>Forms.Screen.FromHandle(h).DeviceName;RectI r,q;
+  var ghosts=new List<Process>();
+  try{
+   ghosts.Add(open("normal"));Wait(900);var first=fresh(new HashSet<IntPtr>());
+   Checks.Is(first!=IntPtr.Zero&&where(first)==a.DeviceName,"window opened without the dock stays where the program put it");GetWindowRect(first,out q);
+   foreach(string mode in new[]{"normal","max","min","stubborn","full"}){
+    var old=mine();Expect(pin,b);ghosts.Add(open(mode));Wait(1250);var h=fresh(old);
+    if(h==IntPtr.Zero){Checks.Is(false,mode+": window not found");continue;}
+    GetWindowRect(h,out r);bool there=where(h)==b.DeviceName;
+    if(mode=="normal")Checks.Is(there&&r.r-r.x==900&&r.b-r.y==600&&r.x-b.WorkingArea.Left==200&&r.y-b.WorkingArea.Top==150,"new window appears on the chosen screen, same size and place");
+    if(mode=="max")Checks.Is(there&&(GetLong(h,-16)&0x1000000)!=0,"maximized window stays maximized on the chosen screen");
+    if(mode=="min")Checks.Is(there&&IsIconic(h),"minimized window stays minimized and belongs to the chosen screen");
+    if(mode=="stubborn")Checks.Is(there,"window that jumps back is moved once more");
+    if(mode=="full")Checks.Is(!there,"full screen program is left where it opened");
+   }
+   GetWindowRect(first,out r);Checks.Is(r.x==q.x&&r.y==q.y,"window that was already open has not moved");
+   MoveTo(first,a,b);Wait(200);Checks.Is(where(first)==b.DeviceName,"menu command moves a window to the other screen");
+   MoveTo(first,b,a);Wait(200);GetWindowRect(first,out r);Checks.Is(r.x==q.x&&r.y==q.y&&r.r==q.r,"and back to exactly the same place");
+   opt.OpenHere=false;openings.Clear();var before=mine();Expect(pin,b);ghosts.Add(open("normal"));Wait(900);var last=fresh(before);
+   Checks.Is(last!=IntPtr.Zero&&where(last)==a.DeviceName,"switched off in settings: Windows decides");
+  }finally{foreach(var g in ghosts)try{g.Kill();}catch{}Unlisten();}
+ }
+ static void Wait(int ms){
+  var frame=new DispatcherFrame();var t=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(ms)};t.Tick+=delegate{t.Stop();frame.Continue=false;};t.Start();Dispatcher.PushFrame(frame);}
+ static void Rate(string what,List<long> ticks,string device){
+  var gaps=ticks.Zip(ticks.Skip(1),(a,b)=>(b-a)*1000.0/Stopwatch.Frequency).OrderBy(x=>x).ToList();
+  Checks.Is(gaps.Count>15&&gaps[gaps.Count/2]<8,what+" "+device+": "+ticks.Count+" steps, median "+gaps[gaps.Count/2].ToString("0.00")+" ms, 95% "+gaps[(int)(gaps.Count*.95)].ToString("0.00")+" ms");}
+ // Invisible stand-ins with the size and place of a real Steam notification.
+ public static void ToastChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  testing=true;opt=Profile.LoadOptions();pins=Profile.LoadPins();opt.Hide=0;
+  var one=new Luna(Forms.Screen.AllScreens.Last());one.Opacity=0;bars.Add(one);one.Show();one.Place();Wait(300);
+  for(int round=0;round<10;round++)ToastRound();
+  one.retired=true;one.Close();
+ }
+ static void ToastRound(){
+  var b0=bars.Last();var area=b0.screen.Bounds;int plate=(int)((b0.status.Top+8)*b0.scale);RectI q;
+  Func<int,int,IntPtr> toast=(rightGap,bottom)=>{var h=Checks.Toast(area.Right-rightGap-283,bottom-70,283,70);ShowWindowAsync(h,4);ToastShown(h);return h;};
+  var low=toast(0,plate+8);Wait(400);GetWindowRect(low,out q);
+  Checks.Is(q.b==plate-ToastGap,"notification resting on the clock is lifted above it");
+  var fine=toast(0,plate-8);Wait(300);GetWindowRect(fine,out q);Checks.Is(q.b==plate-8,"notification that does not touch the clock stays");
+  var menuLike=toast(120,plate+8);Wait(300);GetWindowRect(menuLike,out q);Checks.Is(q.b==plate+8,"menu at the pointer stays");
+  var slider=toast(0,plate+70);bool kept=true;for(int i=0;i<12;i++){int y=plate-i*6;SetWindowPos(slider,IntPtr.Zero,area.Right-283,y,0,0,0x15);Wait(15);GetWindowRect(slider,out q);kept&=q.y==y;}
+  Checks.Is(kept,"its own sliding is not disturbed");Wait(400);GetWindowRect(slider,out q);Toast st;toasts.TryGetValue(slider,out st);Checks.Is(q.b==plate-ToastGap,"and it ends above the clock (bottom "+(q.b-plate)+" from the block, moves "+(st==null?-1:st.moves)+", calm "+(st==null?-1:st.calm)+")");
+  foreach(var h in new[]{low,fine,menuLike,slider})ShowWindowAsync(h,0);Wait(200);
+  Checks.Is(toasts.Count==0&&!toastTimer.IsEnabled,"nothing runs after notifications close");
+ }
+ public static void DockChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  testing=true;opt=Profile.LoadOptions();pins=Profile.LoadPins();opt.Hide=0;opt.Magnify=false;
+  // Motion must not depend on the refresh rate.
+  var a=new Spring{x=100};var b=new Spring{x=100};for(int i=0;i<60;i++)a.Step(0,37,1/600.0,0);for(int i=0;i<6;i++)b.Step(0,37,1/60.0,0);
+  Checks.Is(Math.Abs(a.x-b.x)<1e-6,"same movement at 60 and 600 frames per second");
+  a=new Spring{x=100};for(int i=0;i<5;i++)a.Step(0,37,.006,0);double v=a.v;var c=a;c.Step(100,37,1e-6,0);
+  Checks.Is(Math.Abs(c.v-v)<1,"reversing keeps the current speed");
+
+  Checks.Is(MainProgram(@"C:\Steam\bin\cef\cef.win7x64\steamwebhelper.exe")==@"C:\Steam\steam.exe"&&MainProgram(@"C:\x\brave.exe")==@"C:\x\brave.exe","Steam windows belong to the Steam icon");
+  // Real windows first: read only.
+  testing=false;dirty=true;Sample();var free=new List<Forms.Screen>();
+  foreach(var s in Forms.Screen.AllScreens){
+   RectI r;var top=TopWindow(s.Bounds);bool busy=top!=IntPtr.Zero&&GetWindowRect(top,out r)&&CoversScreen(top,r,s);
+   uint pid;GetWindowThreadProcessId(top,out pid);string image=pid==0?"desktop":Path.GetFileName(ImageOf(pid)??"?");
+   Console.WriteLine("info  "+s.DeviceName+" in front: "+image+(busy?", full screen, this screen is left alone":""));if(!busy)free.Add(s);
+  }
+  testing=true;if(free.Count==0){Checks.Is(false,"no free screen for the dock checks");return;}
+  foreach(var s in free){
+   var bar=new Luna(s);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();
+  }
+  Wait(400);
+  var windows0=bars.Select(x=>new WindowInteropHelper(x).Handle).Concat(bars.Select(x=>new WindowInteropHelper(x.status).Handle)).ToList();
+  var rects=windows0.Select(h=>{RectI r;GetWindowRect(h,out r);return r;}).ToList();
+  var tiles=bars[0].buttons.ToList();var content=bars[0].status.Content;
+  var extra=new[]{"Test",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};
+  foreach(var x in bars)x.drawTimes.Clear();
+  var more=AllItems();more.Add(extra);foreach(var x in bars)x.SetItems(more);
+  Checks.Is(bars.All(x=>x.buttons.Count==tiles.Count+1)&&bars[0].buttons.Take(tiles.Count).SequenceEqual(tiles),"opening an application adds one tile and keeps the other "+tiles.Count);
+  double begin=System.Windows.Controls.Canvas.GetLeft(tiles[0]);Wait(700);double end=System.Windows.Controls.Canvas.GetLeft(tiles[0]);
+  Checks.Is(Math.Abs(begin-end)>15,"neighbours glide to their places ("+(begin-end).ToString("0")+" px)");
+  foreach(var x in bars)Rate("row movement on",x.drawTimes,x.screen.DeviceName);
+  Checks.Is(bars.All(x=>x.frames==null&&!x.idle.IsEnabled),"nothing runs after the movement ends");
+  foreach(var x in bars)x.SetItems(AllItems());Wait(700);
+  Checks.Is(bars[0].buttons.SequenceEqual(tiles)&&Math.Abs(System.Windows.Controls.Canvas.GetLeft(tiles[0])-begin)<1,"closing it returns the row to the same place");
+  foreach(var x in bars){x.SetItems(AllItems());x.Place();}Wait(300);
+  var now=bars.Select(x=>new WindowInteropHelper(x).Handle).Concat(bars.Select(x=>new WindowInteropHelper(x.status).Handle)).ToList();
+  Checks.Is(now.SequenceEqual(windows0)&&ReferenceEquals(content,bars[0].status.Content),"docks, clocks and their contents are not recreated");
+  Checks.Is(now.Select(h=>{RectI r;GetWindowRect(h,out r);return r;}).SequenceEqual(rects),"no window moved or changed size");
+  int theme=opt.Theme;opt.Theme=1;foreach(var x in bars){x.ClearTiles();x.SetItems(AllItems());x.Place();}Wait(200);
+  Checks.Is(new WindowInteropHelper(bars[0]).Handle==windows0[0]&&bars[0].buttons[0]!=tiles[0],"theme change redraws tiles inside the same window");opt.Theme=theme;
+
+  opt.Hide=2;foreach(var x in bars){x.drawTimes.Clear();x.Wake();}Wait(700);
+  foreach(var x in bars)Rate("auto-hide on",x.drawTimes,x.screen.DeviceName);
+  Checks.Is(bars.All(x=>x.slide.x>x.ph),"dock is hidden at the edge");
+  opt.Hide=0;foreach(var x in bars)x.Wake();Wait(600);foreach(var x in bars)x.Check();Checks.Is(bars.All(x=>x.slide.x==0&&x.status.IsVisible),"dock and clock are back");
+
+  // An invisible borderless window over the last screen stands in for a video or a game.
+  var last=bars.Last();var form=new Forms.Form{Text="Luna test",FormBorderStyle=Forms.FormBorderStyle.None,StartPosition=Forms.FormStartPosition.Manual,Bounds=last.screen.Bounds,Opacity=0};
+  ShowWindowAsync(form.Handle,4);Wait(150);standIn=form.Handle;
+  RectI fr;GetWindowRect(form.Handle,out fr);Checks.Is(CoversScreen(form.Handle,fr,last.screen),"borderless window counts as full screen");
+  last.Check();Wait(500);
+  Checks.Is(last.parked&&!last.IsVisible&&!last.status.IsVisible,"dock and clock leave the screen with the video");
+  Checks.Is(bars.Take(bars.Count-1).All(x=>x.IsVisible&&!x.parked),"docks on other screens stay ("+(bars.Count-1)+" checked)");
+  standIn=IntPtr.Zero;form.Close();last.Check();Wait(600);
+  Checks.Is(last.IsVisible&&last.slide.x==0&&last.status.IsVisible,"both return after the video");
+
+  var t=Stopwatch.StartNew();for(int i=0;i<50;i++){dirty=true;Sample();}
+  Checks.Is(t.ElapsedMilliseconds<1500,"one pass over open windows takes "+(t.ElapsedMilliseconds/50.0).ToString("0.0")+" ms");
+  foreach(var x in bars){x.retired=true;x.Close();}
+ }
+}

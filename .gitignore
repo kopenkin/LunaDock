@@ -1,0 +1,6 @@
+bin/
+bin-test/
+# Pictures of other companies' programs, used only on the author's computer.
+Icons/
+STATUS.md
+*.log
