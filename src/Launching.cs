@@ -12,8 +12,8 @@ using System.Runtime.InteropServices;
 partial class Luna{
  sealed class Jumping{public FrameworkElement tile;public TranslateTransform move;public string name;public HashSet<IntPtr> known;public bool upright;}
  static readonly List<Jumping> jumping=new List<Jumping>();
- void Bounce(string[] p){
-  int k=items.FindIndex(i=>i==p||IsGroup(i)&&Inside(i).Contains(p));
+ void Bounce(string[] p,string[] host=null){
+  int k=items.FindIndex(i=>i==(host??p)||IsGroup(i)&&Inside(i).Contains(p));
   if(!opt.Bounce||k<0||!SystemParameters.ClientAreaAnimation)return;
   string name=IsFolder(p)||IsBin(p)?"-explorer":NameFor(p);var tile=buttons[k];Land(tile);
   var move=new TranslateTransform();tile.RenderTransform=move;var j=new Jumping{tile=tile,move=move,name=name,known=new HashSet<IntPtr>(tracked),upright=!vertical};jumping.Add(j);
@@ -42,7 +42,7 @@ partial class Luna{
  static bool CanPin(string f){return Directory.Exists(f)||new[]{".lnk",".exe",".url"}.Contains(Path.GetExtension(f).ToLowerInvariant());}
  // Programs and shortcuts are pinned to the dock as before. Everything else is meant for the icon under it.
  static bool Accepts(string[] p,string[] files){
-  if(files==null||files.Length==0||p==StartTile||IsGroup(p))return false;
+  if(files==null||files.Length==0||p==StartTile||IsGroup(p)||IsApps(p))return false;
   return IsBin(p)||Directory.Exists(p[1])||!files.All(CanPin)&&!p[1].EndsWith(@"\explorer.exe",StringComparison.OrdinalIgnoreCase);}
  void BindDrop(FrameworkElement tile,string[] item){
   tile.AllowDrop=true;

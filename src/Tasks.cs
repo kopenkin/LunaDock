@@ -63,7 +63,7 @@ partial class Luna{
  SetForegroundWindow(h);
  }
  void SelectTask(string[] p,FrameworkElement tile){
- if(p==StartTile){Combo(0x11,0x1B);return;}if(IsGroup(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
+ if(p==StartTile){Combo(0x11,0x1B);return;}if(IsGroup(p)||IsApps(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
  if(running.TryGetValue(NameFor(p),out h)&&IsWindow(h)){
  var foreground=GetForegroundWindow();List<IntPtr> group;
  if(windows.TryGetValue(NameFor(p),out group)){

@@ -77,8 +77,10 @@ partial class Luna:Window{
     Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();if(opt.Accent==2){lookChecked=default(DateTime);WatchLook();}};Media.Start();
     Notices.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.NoticesChanged();};if(opt.Bell)Notices.Start();
     Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
-    Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();Refresh();
+    Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();OfferApps();Refresh();
     if(args.Contains("--settings"))Settings();
+    // The list is ready before the folder is opened for the first time.
+    if(pins.Any(IsApps)){var early=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(12)};early.Tick+=delegate{early.Stop();Apps.Ask();};early.Start();}
     var slow=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(500)};
     slow.Tick+=delegate{Slow(request);};slow.Start();
     // The guard may hide the Windows taskbar only after both docks are on screen.
@@ -363,6 +365,8 @@ partial class Luna:Window{
  void Launch(string[] p){
   try{
    Expect(p,screen);Bounce(p);
+   // Packages have an exclamation mark in the name. Other names may contain spaces and commas.
+   if(p[1].StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)&&p[1].IndexOf('!')<0){Execute(p[1],null,screen);return;}
    if(p[1].StartsWith("shell:")){Process.Start("explorer.exe",p[1]);return;}
    Execute(p[1],p[1].EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(p[1]):null,screen);
   }catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}
@@ -370,13 +374,17 @@ partial class Luna:Window{
  static void Move(string[] p,int by){
   int k=pins.IndexOf(p),to=k+by;if(k<0||to<0||to>=pins.Count)return;
   pins.RemoveAt(k);pins.Insert(to,p);Save();}
+ void NewMenu(){
+  menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};}
  void Menu(string[] p,string[] group=null){
-  int k=p==null?-1:pins.IndexOf(p);
-  menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};
+  int k=p==null?-1:pins.IndexOf(p);NewMenu();
   if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
   else if(p==StartTile){SystemMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsBin(p)){BinMenu();AddIconItems(p);popup.Items.Add(new Separator());}
-  else if(IsGroup(p)){
+  else if(IsApps(p)){
+   AddHeading(p[0]);if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
+   AddIconItems(p);Add("Убрать из дока",DropApps,"\uE77A");popup.Items.Add(new Separator());
+  }else if(IsGroup(p)){
    AddHeading(p[0]);Add("Распустить папку",()=>Dissolve(p),"\uE8B7");
    if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
    popup.Items.Add(new Separator());

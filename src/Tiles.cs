@@ -69,9 +69,10 @@ partial class Luna {
  }
  static bool IsFolder(string[] p){return p[1].EndsWith(@"\explorer.exe",StringComparison.OrdinalIgnoreCase)||Directory.Exists(p[1]);}
  static FrameworkElement Tile(string[] p,double size,bool interactive=false,bool highlight=false){
- string app=p[3].ToLowerInvariant();bool folder=IsFolder(p);
- bool light=opt.Theme==1,lilac=opt.Theme==2;
- var own=OwnIcons.Of(p);bool plain=opt.Tiles==1&&!IsGroup(p);
+ string app=p[3].ToLowerInvariant();bool folder=IsFolder(p)||IsApps(p);
+ var own=OwnIcons.Of(p);bool plain=opt.Tiles==1&&!IsGroup(p),phone=opt.Tiles==2&&!IsGroup(p);
+ // The drawn pictures of the phone look stand on white and have the colours of the light theme.
+ bool day=opt.Theme==1,light=day||phone,lilac=opt.Theme==2;
  double pad=11;
  switch(app){
  case "brave":case "msedge":case "calculatorapp":case "chatgpt":pad=10;break;
@@ -80,11 +81,13 @@ partial class Luna {
  }
  var art=new Canvas{Width=100,Height=100};
  if(plain)pad=own!=null?2:Math.Max(1,pad-8);
- if(!plain){var tile=Box(23,TileFade());tile.Width=tile.Height=100;At(art,tile,0,0);}
- if(own!=null){
+ if(!plain){var tile=Box(23,!phone?TileFade():p==StartTile?Fade("#38BDFF","#0A6CF0"):IsBin(p)?Fade("#9AA2B6","#5D6579"):Fade("#FFFFFF","#EBEEF5"));tile.Width=tile.Height=100;At(art,tile,0,0);}
+ if(phone&&(own!=null||p!=StartTile&&!IsBin(p)&&!folder&&Art(p)!=null)){
+ var img=new Image{Source=Faces.Of(own??Art(p)),Width=100,Height=100};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,0,0);
+ }else if(own!=null){
  var img=new Image{Source=own,Width=100-2*pad,Height=100-2*pad,Stretch=Stretch.Uniform};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,pad,pad);
  }else if(p==StartTile){
- var panes=light?Fade("#22A6FF","#0067DB"):lilac?Fade("#FFFFFF","#E8EEFF"):Fade("#7CDDFF","#2DADFF");
+ var panes=phone?Paint("#FFFFFF"):(Brush)(light?Fade("#22A6FF","#0067DB"):lilac?Fade("#FFFFFF","#E8EEFF"):Fade("#7CDDFF","#2DADFF"));
  At(art,Shape("M19,19 H47 V47 H19 Z M53,19 H81 V47 H53 Z M19,53 H47 V81 H19 Z M53,53 H81 V81 H53 Z",panes),0,0);
  }else if(IsBin(p)){
  DrawBin(art);
@@ -93,7 +96,8 @@ partial class Luna {
  }else if(folder){
  At(art,Shape("M 13,31 Q13,25 20,25 L39,25 C44,25 45,32 51,32 L80,32 Q87,32 87,39 L87,71 Q87,78 80,78 L20,78 Q13,78 13,71 Z",light?Fade("#70C9FF","#1479D4"):Fade("#FFFFFF",lilac?"#D2C6FF":"#BEE6FF")),0,0);
  At(art,Shape("M 13,44 Q13,39 19,39 L81,39 Q87,39 87,44 L87,72 Q87,78 80,78 H20 Q13,78 13,72 Z",light?Fade("#57B8FF","#1B81E0"):Fade("#FFFFFF",lilac?"#E3DBFF":"#C8EDFF")),0,0);
- if(Directory.Exists(p[1])&&p[1].EndsWith("Downloads",StringComparison.OrdinalIgnoreCase))
+ if(IsApps(p))DrawApps(art);
+ else if(Directory.Exists(p[1])&&p[1].EndsWith("Downloads",StringComparison.OrdinalIgnoreCase))
  At(art,Shape("M47,45 H53 V60 L61,52 L65,56 L50,71 L35,56 L39,52 L47,60 Z",Paint(light?"#FFFFFF":lilac?"#6945AC":"#1785E9")),0,0);
  }else{
  var src=Art(p);
@@ -108,18 +112,18 @@ partial class Luna {
  }
  // Without a plate the drawn pictures fill its place.
  if(plain&&own==null&&(p==StartTile||IsBin(p)||folder))art.RenderTransform=new ScaleTransform(p==StartTile?1.32:1.16,p==StartTile?1.32:1.16,50,50);
- if(!plain){var line=Box(23,null);line.Width=line.Height=100;line.BorderBrush=light?Fade("#FFFFFF","#400C1D40"):Fade("#92FFFFFF","#29FFFFFF");line.BorderThickness=new Thickness(1.7);At(art,line,0,0);
+ if(!plain){var line=Box(23,null);line.Width=line.Height=100;line.BorderBrush=phone?(Brush)Paint("#1E000000"):day?Fade("#FFFFFF","#400C1D40"):Fade("#92FFFFFF","#29FFFFFF");line.BorderThickness=new Thickness(phone?1.1:1.7);At(art,line,0,0);
  art.Clip=new RectangleGeometry(new Rect(0,0,100,100),23,23);}
  UIElement body=art;ScaleTransform press=null;
  if(interactive){press=new ScaleTransform(1,1,50,50);var stage=new Canvas{Width=100,Height=100,RenderTransform=press};stage.Children.Add(art);body=stage;}
  var view=new Viewbox{Width=size,Height=size,Child=body,Stretch=Stretch.Uniform,Tag=press};
  if(p==StartTile)System.Windows.Automation.AutomationProperties.SetName(view,"Пуск");
  if(interactive||highlight){
- var edge=Box(23,Paint(light?"#164580FF":"#24FFFFFF"));
+ var edge=Box(23,Paint(day?"#164580FF":"#24FFFFFF"));
  edge.Height=edge.Width=100;edge.BorderThickness=new Thickness(4);
- edge.BorderBrush=Paint(light?"#3364D9":"#FFFFFF");edge.IsHitTestVisible=false;
+ edge.BorderBrush=Paint(day?"#3364D9":"#FFFFFF");edge.IsHitTestVisible=false;
  edge.Opacity=highlight?1:0;if(!plain)At(art,edge,0,0);
- var glow=Shadow(12,0,highlight?.88:0);glow.Color=Paint(light?"#2857DE":lilac?"#D3B7FF":"#C1E5FF").Color;
+ var glow=Shadow(12,0,highlight?.88:0);glow.Color=Paint(day?"#2857DE":lilac?"#D3B7FF":"#C1E5FF").Color;
  Action<bool> hover=on=>{
  if(on)view.Effect=glow;
  var fade=new System.Windows.Media.Animation.DoubleAnimation(on?1:0,Time(on?95:135));

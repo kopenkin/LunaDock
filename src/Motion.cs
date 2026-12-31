@@ -74,7 +74,7 @@ partial class Luna{
  double[] room=new double[0];int dropAt=-1;Vector pull;
  int Along(double x){return Enumerable.Range(PinOffset,pins.Count).OrderBy(n=>Math.Abs(x-Base(n))).First();}
  double Pulled(int k){return Base(k)+(vertical?pull.Y:pull.X);}
- bool OverFolder(int k,int to){return to!=k&&to-PinOffset<pins.Count&&IsGroup(pins[to-PinOffset])&&!IsGroup(items[k])&&Math.Abs(Pulled(k)-Base(to))<icon*.3;}
+ bool OverFolder(int k,int to){return to!=k&&to-PinOffset<pins.Count&&IsGroup(pins[to-PinOffset])&&!IsGroup(items[k])&&!IsApps(items[k])&&Math.Abs(Pulled(k)-Base(to))<icon*.3;}
  void Pull(string[] item,Vector by){
   pull=by;int k=items.IndexOf(item);if(k<0||pins.Count==0)return;int to=Along(Pulled(k));
   bool into=OverFolder(k,to);for(int i=PinOffset;i<PinOffset+pins.Count;i++)if(IsGroup(items[i])&&i!=k){double want=into&&i==to?1.16:1;var s=buttons[i].Tag as ScaleTransform;if(s!=null&&s.ScaleX!=want&&(double)s.GetAnimationBaseValue(ScaleTransform.ScaleXProperty)!=want)Scale(s,want,150);}

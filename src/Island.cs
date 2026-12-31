@@ -122,7 +122,7 @@ partial class Luna{
   var b=Here();if(b!=null&&!(b.status!=null&&b.status.PanelOpen))b.Say("device",Symbol("\uE7F6",18,opt.Theme==1?"#20263B":"#FFFFFF"),d.Name,"Звук теперь здесь",-1);
  }
  void TileWheel(string[] p,FrameworkElement tile,int steps){
-  if(p==StartTile||IsGroup(p)||IsBin(p))return;
+  if(p==StartTile||IsGroup(p)||IsBin(p)||IsApps(p))return;
   string name=NameFor(p);double middle=Canvas.GetLeft(tile)+tile.Width/2;
   Sound.NudgeApp(name,steps,(found,level)=>{
    if(found)Say("app:"+name,Tile(p,28),p[0],null,level,middle);else Say("app:"+name,Tile(p,28),p[0],"Сейчас без звука",-1,middle);});

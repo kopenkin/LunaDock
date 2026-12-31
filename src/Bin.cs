@@ -34,7 +34,7 @@ partial class Luna{
   check();
  }
  static void DrawBin(Canvas art){
-  bool light=opt.Theme==1;var ink=light?Fade("#4D5A78","#2B3550"):Fade("#FFFFFF","#C9D3EA");
+  bool light=opt.Theme==1&&opt.Tiles!=2;var ink=light?Fade("#4D5A78","#2B3550"):Fade("#FFFFFF","#C9D3EA");
   if(binFull)At(art,Shape("M34,33 L41,17 L53,24 L62,15 L69,33 Z",light?Fade("#7FB6FF","#4A8DEB"):Fade("#BFE0FF","#7DB8FF")),0,0);
   At(art,Shape("M22,31 H78 Q81,31 81,34 V36 Q81,39 78,39 H22 Q19,39 19,36 V34 Q19,31 22,31 Z",ink),0,0);
   At(art,Shape("F0 M25,43 H75 L71,79 Q70,85 64,85 H36 Q30,85 29,79 Z M39,51 L41,77 H45 L43,51 Z M57,51 L55,77 H59 L61,51 Z",ink),0,0);

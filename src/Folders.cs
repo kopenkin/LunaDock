@@ -21,7 +21,7 @@ partial class Luna{
   int k=pins.IndexOf(p);if(k<0)return;string id=Guid.NewGuid().ToString("N").Substring(0,8);
   Profile.Groups[id]=new List<string[]>{p};pins[k]=new[]{"Папка","group:"+id,"","-group-"+id};Save();}
  static void IntoGroup(string[] p,string[] group){
-  if(!pins.Contains(group)||IsGroup(p))return;pins.Remove(p);Inside(group).Add(p);Redraw(group);Save();}
+  if(!pins.Contains(group)||IsGroup(p)||IsApps(p))return;pins.Remove(p);Inside(group).Add(p);Redraw(group);Save();}
  static void OutOfGroup(string[] p,string[] group){
   int k=pins.IndexOf(group);var list=Inside(group);if(k<0||!list.Remove(p))return;
   pins.Insert(k+1,p);if(list.Count==0){pins.RemoveAt(k);Profile.Groups.Remove(group[1].Substring(6));}else Redraw(group);Save();}
@@ -35,13 +35,13 @@ partial class Luna{
  void CloseFolder(){Conceal(folder);}
  void OpenFolder(string[] group,FrameworkElement tile){
   if(folder!=null){bool same=folderItem==group;var old=folder;CloseFolder();if(same)return;if(old.IsOpen){leaving.Remove(old);old.IsOpen=false;}}
-  ClosePeek();var box=FolderSheet(group);folderItem=group;
+  ClosePeek();var box=IsApps(group)?AppsSheet():FolderSheet(group);folderItem=group;
   folder=new Popup{PlacementTarget=tile,AllowsTransparency=true,StaysOpen=true,Child=box,
    Placement=!vertical?(reverse?PlacementMode.Bottom:PlacementMode.Top):reverse?PlacementMode.Right:PlacementMode.Left};
-  box.Measure(new Size(700,700));
+  box.Measure(new Size(900,900));
   if(vertical)folder.VerticalOffset=(tile.ActualHeight-box.DesiredSize.Height)/2;else folder.HorizontalOffset=(tile.ActualWidth-box.DesiredSize.Width)/2;
   if(!vertical)folder.VerticalOffset=reverse?22:-22;else folder.HorizontalOffset=reverse?22:-22;
-  var mine=folder;folder.Closed+=delegate{if(folder!=mine)return;folderWatch.Stop();folder=null;folderItem=null;Wake();};
+  var mine=folder;if(!IsApps(group))LeaveApps();folder.Closed+=delegate{if(folder!=mine)return;LeaveApps();folderWatch.Stop();folder=null;folderItem=null;Wake();};
   if(folderWatch==null){folderWatch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(30)};folderWatch.Tick+=delegate{
    if(folder==null||menu||!Pressed())return;
    var at=System.Windows.Forms.Cursor.Position;if(!Status.Inside((FrameworkElement)folder.Child,at)&&!Status.Inside(canvas,at))CloseFolder();};}

@@ -265,7 +265,7 @@ partial class Luna{
   Range("Отступ от края",opt.Inset,3,36," пкс",n=>opt.Inset=n);
   Choices("Снег",new[]{"Выкл","На праздники","Всегда"},opt.Snow,n=>opt.Snow=n);
   Head("Значки");
-  Choices("Вид",new[]{"На плитке","Без плитки"},opt.Tiles,n=>opt.Tiles=n);
+  Choices("Вид",new[]{"На плитке","Без плитки","Как iPhone"},opt.Tiles,n=>opt.Tiles=n);
   Range("Размер",opt.Size,34,76," пкс",n=>opt.Size=n);
   if(System.Windows.Forms.Screen.AllScreens.Length>1)Range("Размер на втором мониторе",opt.OtherSize,50,150," %",n=>opt.OtherSize=n);
   Range("Между значками",opt.Gap,5,22," пкс",n=>opt.Gap=n);
@@ -295,6 +295,7 @@ partial class Luna{
   Toggle("Все окна карточками: Alt + Ё"+(taken.Contains(KeyAll)?"  (занято)":""),opt.SwitchKey,n=>opt.SwitchKey=n);
   Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
   Toggle("Колокольчик: уведомления и буфер обмена",opt.Bell,n=>{opt.Bell=n;if(n)Notices.Start();});
+  Toggle("Папка «Приложения»",pins.Any(IsApps),n=>{if(n)AddApps();else pins.RemoveAll(IsApps);Profile.SavePins(pins);});
   Toggle("Корзина в конце дока",opt.Bin,n=>opt.Bin=n);
   Toggle("Язык рядом с курсором при переключении",opt.LanguageSign,n=>opt.LanguageSign=n);
   Toggle("Caps Lock в капсуле",opt.CapsSign,n=>opt.CapsSign=n);
