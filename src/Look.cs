@@ -65,14 +65,14 @@ partial class Luna{
 
  // ---- ready styles. They change the look only: size, place and behaviour stay.
  sealed class Ready{public string Name;public Action<Options> Apply;}
- static void Plain(Options o){o.Auto=0;o.Theme=0;o.Opacity=87;o.Round=65;o.Shade=29;o.Tiles=0;o.Mark=0;o.ActiveAccent=false;o.Accent=0;o.Acrylic=true;o.Gap=11;o.Split=false;}
+ static void Plain(Options o){o.Auto=0;o.Theme=0;o.Opacity=87;o.Round=65;o.Shade=29;o.Tiles=0;o.Icons=0;o.Mark=0;o.ActiveAccent=false;o.Accent=0;o.Acrylic=true;o.Gap=11;o.Split=false;}
  static readonly Ready[] Styles={
   new Ready{Name="Луна",Apply=Plain},
   new Ready{Name="Стекло",Apply=o=>{Plain(o);o.Opacity=20;o.Round=80;o.Shade=15;o.Mark=1;o.ActiveAccent=true;}},
   new Ready{Name="Минимализм",Apply=o=>{Plain(o);o.Auto=1;o.Theme=WindowsLight()?1:0;o.Opacity=100;o.Acrylic=false;o.Round=40;o.Shade=0;o.Tiles=1;o.Mark=1;o.Gap=9;}},
   new Ready{Name="Неон",Apply=o=>{Plain(o);o.Auto=2;o.Tint="#1B1030";o.Opacity=80;o.Shade=60;o.Tiles=1;o.Mark=2;o.Accent=3;o.AccentColor="#FF4FD8";o.ActiveAccent=true;}},
   new Ready{Name="Mac",Apply=o=>{Plain(o);o.Theme=1;o.Opacity=35;o.Round=62;o.Shade=20;o.Tiles=1;o.Mark=1;o.Accent=3;o.AccentColor="#0A84FF";o.Gap=8;}}};
- static readonly string[] LookFields={"Auto","Theme","Tint","Opacity","Round","Shade","Tiles","Mark","ActiveAccent","Accent","AccentColor","Acrylic","Gap","Split"};
+ static readonly string[] LookFields={"Auto","Theme","Tint","Opacity","Round","Shade","Tiles","Icons","Mark","ActiveAccent","Accent","AccentColor","Acrylic","Gap","Split"};
  static void CopyLook(Options from,Options to){foreach(string f in LookFields){var i=typeof(Options).GetField(f);i.SetValue(to,i.GetValue(from));}}
  static bool SameLook(Options a,Options b){
   return LookFields.All(f=>{var i=typeof(Options).GetField(f);

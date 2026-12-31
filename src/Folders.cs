@@ -43,7 +43,7 @@ partial class Luna{
   if(!vertical)folder.VerticalOffset=reverse?22:-22;else folder.HorizontalOffset=reverse?22:-22;
   var mine=folder;if(!IsApps(group))LeaveApps();folder.Closed+=delegate{if(folder!=mine)return;LeaveApps();folderWatch.Stop();folder=null;folderItem=null;Wake();};
   if(folderWatch==null){folderWatch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(30)};folderWatch.Tick+=delegate{
-   if(folder==null||menu||!Pressed())return;
+   bool press=Pressed();if(folder==null||menu||!press)return;
    var at=System.Windows.Forms.Cursor.Position;if(!Status.Inside((FrameworkElement)folder.Child,at)&&!Status.Inside(canvas,at))CloseFolder();};}
   Reveal(folder);Pressed();folderWatch.Start();Wake();
  }

@@ -266,6 +266,7 @@ partial class Luna{
   Choices("Снег",new[]{"Выкл","На праздники","Всегда"},opt.Snow,n=>opt.Snow=n);
   Head("Значки");
   Choices("Вид",new[]{"На плитке","Без плитки","Как iPhone"},opt.Tiles,n=>opt.Tiles=n);
+  Choices("Значки iPhone",new[]{"Как тема","Светлые","Тёмные"},opt.Icons,n=>opt.Icons=n);
   Range("Размер",opt.Size,34,76," пкс",n=>opt.Size=n);
   if(System.Windows.Forms.Screen.AllScreens.Length>1)Range("Размер на втором мониторе",opt.OtherSize,50,150," %",n=>opt.OtherSize=n);
   Range("Между значками",opt.Gap,5,22," пкс",n=>opt.Gap=n);

@@ -106,6 +106,7 @@ partial class Luna:Window{
   AppDomain.CurrentDomain.UnhandledException+=(o,e)=>Log.Write("fatal error: "+e.ExceptionObject);}
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
+  if(Apps.Ready&&Apps.Dark!=Faces.Dark)Apps.Ask();
   CheckGuard();WatchLanguage();WatchCaps();WatchLook();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}

@@ -21,7 +21,7 @@ partial class Luna{
  static class Apps{
   public sealed class App{
    // Id is the name of the application in the Start menu, File its program (empty for Store applications).
-   public string Name,Id,File,Home,Process="-";public bool Tool;public volatile BitmapSource Image,Face;public volatile bool Asked;
+   public string Name,Id,File,Home,Process="-";public bool Tool,Dark;public volatile BitmapSource Image,Face;public volatile bool Asked;
    public string Path{get{return @"shell:AppsFolder\"+Id;}}
    public bool Store{get{return Home!=null;}}}
   [ComImport,Guid("7E9FB0D3-919F-4307-AB2E-9B1860310C93"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -43,7 +43,7 @@ partial class Luna{
   [DllImport("gdi32.dll")]static extern bool DeleteDC(IntPtr dc);
 
   // Replaced as a whole and never changed afterwards, so the interface reads it without waiting.
-  public static volatile List<App> Now=new List<App>();public static volatile bool Ready;public static event Action Changed;
+  public static volatile List<App> Now=new List<App>();public static volatile bool Ready,Dark;public static event Action Changed;
   static int busy;static Dispatcher ui;
   static void Tell(){ui.BeginInvoke(new Action(delegate{var c=Changed;if(c!=null)c();}));}
   // Reads the list again and then the pictures that are still missing. Takes no time of the interface.
@@ -55,8 +55,10 @@ partial class Luna{
      bool same=next.Count==old.Count;
      for(int i=0;i<next.Count;i++){App was;if(old.TryGetValue(next[i].Id,out was)&&was.Name==next[i].Name&&was.File==next[i].File)next[i]=was;else same=false;}
      if(!same||!Ready){Now=next;Ready=true;Tell();}
-     int fresh=0;
-     foreach(var a in next)if(!a.Asked){Fill(a);if(++fresh%16==0)Tell();}
+     int fresh=0;bool dark=Dark=Faces.Dark;
+     foreach(var a in next){
+      if(!a.Asked)Fill(a);else if(a.Dark==dark||a.Image==null)continue;
+      a.Dark=dark;if(a.Image!=null)a.Face=Faces.Draw(a.Image,112,dark);if(++fresh%16==0)Tell();}
      if(fresh%16!=0)Tell();
     }catch(Exception ex){Log.Write("applications not read: "+ex.GetType().Name);}
     finally{Interlocked.Exchange(ref busy,0);Dispatcher.CurrentDispatcher.InvokeShutdown();}
@@ -77,10 +79,28 @@ partial class Luna{
     }catch(Exception ex){Log.Write("application skipped: "+ex.GetType().Name);}
     finally{Marshal.ReleaseComObject(item);}}
    Marshal.ReleaseComObject(all);Marshal.ReleaseComObject(folder);
-   return Choose(list);}
+   list=Choose(list);var moved=Moved();foreach(var a in list){bool to;if(moved.TryGetValue(a.Id,out to))a.Tool=to;}return Sort(list);}
+
+  // What the user has put into the inner folder or taken out of it: one name in a line, + in, - out.
+  static string MovedFile{get{return Paths.Data+"apps-moved.txt";}}
+  static Dictionary<string,bool> Moved(){
+   var d=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+   try{if(System.IO.File.Exists(MovedFile))foreach(string l in System.IO.File.ReadAllLines(MovedFile))if(l.Length>1)d[l.Substring(1)]=l[0]=='+';}catch(Exception ex){Log.Write("moved applications not read: "+ex.GetType().Name);}return d;}
+  public static void Move(App a,bool inside){
+   var d=Moved();d[a.Id]=inside;try{System.IO.File.WriteAllLines(MovedFile,d.Select(p=>(p.Value?"+":"-")+p.Key));}catch(Exception ex){Log.Write("moved applications not saved: "+ex.GetType().Name);}
+   a.Tool=inside;Now=Sort(Now);var c=Changed;if(c!=null)c();}
+  static List<App> Sort(IEnumerable<App> list){return list.OrderBy(a=>a.Tool).ThenBy(a=>a.Name,StringComparer.CurrentCultureIgnoreCase).ToList();}
+
+  // Comes with Windows and is hardly ever opened from a list. Calculator, Notepad, Paint, Terminal, Store and Settings stay outside.
+  static readonly string[] Extra={"DevHome","MicrosoftSolitaire","GetHelp","Getstarted","WindowsHDRCalibration","XboxGamingOverlay","XboxIdentityProvider","XboxSpeechToText","SoundRecorder","SecHealthUI","WindowsAlarms","YourPhone","Bing","MicrosoftOfficeHub","Copilot","PowerShell","StickyNotes","FeedbackHub","WindowsMaps",
+   "Microsoft.People","MixedReality","549981C3F5F10","3DViewer","Zune","windowscommunicationsapps","PowerAutomate","QuickAssist","MicrosoftFamily","Clipchamp","CrossDevice","WindowsBackup","MicrosoftWindows.","Microsoft.Windows.","ParentalControls","Wallet","Print3D","OneConnect"};
+  static bool FromWindows(App a){
+   if(a.Store){int at=a.Id.IndexOf('_');string name=at<0?a.Id:a.Id.Substring(0,at);
+    return (a.Id.IndexOf("_8wekyb3d8bbwe",StringComparison.OrdinalIgnoreCase)>0||a.Id.IndexOf("_cw5n1h2txyewy",StringComparison.OrdinalIgnoreCase)>0||Starts(name,"Clipchamp","MicrosoftCorporationII"))&&Extra.Any(e=>name.IndexOf(e,StringComparison.OrdinalIgnoreCase)>=0)&&!Starts(name,"Microsoft.Windows.Photos","windows.immersive");}
+   return new[]{@"\Windows Media Player\",@"\Windows NT\",@"\WSL\",@"\Internet Explorer\",@"\Windows Defender\",@"\Microsoft Visual Studio\Installer\"}.Any(p=>a.File.IndexOf(p,StringComparison.OrdinalIgnoreCase)>=0);}
 
   static bool Starts(string text,params string[] with){return with.Any(w=>text.StartsWith(w,StringComparison.OrdinalIgnoreCase));}
-  // Leaves the applications: no manuals, sites and uninstallers. Tools of Windows and additional shortcuts go to the end.
+  // Leaves the applications: no manuals, sites and uninstallers. What came with Windows and additional shortcuts belong to the inner folder.
   public static List<App> Choose(IEnumerable<App> found){
    string windows=Environment.GetFolderPath(Environment.SpecialFolder.Windows)+"\\";
    var list=new List<App>();
@@ -96,16 +116,17 @@ partial class Luna{
      if(kind==".exe")a.Process=file;
      a.Tool=a.File.StartsWith("::")?!a.Id.Equals("Microsoft.Windows.Explorer",StringComparison.OrdinalIgnoreCase):a.File.StartsWith(windows,StringComparison.OrdinalIgnoreCase);
     }
+    a.Tool|=FromWindows(a);
     if(!list.Any(b=>b.Name==a.Name&&b.File.Equals(a.File,StringComparison.OrdinalIgnoreCase)&&(a.File.Length>0||b.Id==a.Id)))list.Add(a);
    }
    // "Program (reset settings)" next to "Program" is not one more application.
    foreach(var a in list)if(!a.Tool&&a.Id.StartsWith("Microsoft.AutoGenerated.",StringComparison.OrdinalIgnoreCase)&&
     (Starts(a.Name,"Setup -")||list.Any(b=>b!=a&&b.File.Equals(a.File,StringComparison.OrdinalIgnoreCase)&&a.Name.Length>b.Name.Length&&a.Name.StartsWith(b.Name,StringComparison.OrdinalIgnoreCase))))a.Tool=true;
-   return list.OrderBy(a=>a.Tool).ThenBy(a=>a.Name,StringComparer.CurrentCultureIgnoreCase).ToList();}
+   return Sort(list);}
 
   static void Fill(App a){
    a.Asked=true;
-   try{var image=Picture(a.Path,96);a.Image=image;if(image!=null)a.Face=Faces.Draw(image,112);}catch(Exception ex){Log.Write("picture not read: "+ex.GetType().Name);}
+   try{var image=Picture(a.Path,96);a.Image=image;}catch(Exception ex){Log.Write("picture not read: "+ex.GetType().Name);}
    if(a.Store)try{
     // The process name from the description of the package: the dock recognises windows by it.
     var x=System.Xml.Linq.XDocument.Load(a.Home+@"\AppxManifest.xml");string id=a.Id.Substring(a.Id.IndexOf('!')+1);
@@ -168,33 +189,51 @@ partial class Luna{
  // ---- the panel
  ScrollViewer appView;Action appsWatch;double appGoal;int appScroll;
 #if TEST
- public List<Border> appCells=new List<Border>();
+ public List<Border> appCells=new List<Border>();public Action<bool> appGo;
 #endif
  Border AppsSheet(){
   string ink=opt.Theme==1?"#20263B":"#FFFFFF",secondary=opt.Theme==1?"#5A6480":"#B9BED2";
   var box=Status.Sheet(19);box.Padding=new Thickness(14,12,8,12);box.Resources.Add(typeof(ScrollBar),ThinBar(opt.Theme==1?"#80475170":"#70FFFFFF"));
   const double cell=94;int columns=Math.Max(3,Math.Min(6,(int)((screen.WorkingArea.Width/scale-80)/cell)));
   var stack=new DockPanel{Width=columns*cell+12};box.Child=stack;
-  var title=Label("Приложения",16,ink,true);title.Margin=new Thickness(6,0,0,8);DockPanel.SetDock(title,Dock.Top);stack.Children.Add(title);
+  bool inside=false;double left=0;Action draw=null;
+  var head=new DockPanel{Height=30,Margin=new Thickness(0,0,0,6),HorizontalAlignment=HorizontalAlignment.Left,Background=Brushes.Transparent};DockPanel.SetDock(head,Dock.Top);stack.Children.Add(head);
+  var arrow=Symbol("\uE76B",13,ink);arrow.Margin=new Thickness(6,1,4,0);head.Children.Add(arrow);var title=Label("",16,ink,true);title.Margin=new Thickness(6,0,10,0);head.Children.Add(title);
   var rows=new StackPanel();var view=appView=new ScrollViewer{Content=rows,Focusable=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=Math.Max(200,Math.Min(500,screen.WorkingArea.Height/scale-170))};stack.Children.Add(view);
   appGoal=0;view.PreviewMouseWheel+=(o,e)=>{e.Handled=true;Glide(view,e.Delta);};
-  var pictures=new Dictionary<Apps.App,Image>();List<Apps.App> shown=null;
+  // The inner folder takes the place of the list and gives it back at the same line.
+  Action<bool> go=to=>{if(to==inside)return;appScroll++;if(to)left=view.VerticalOffset;inside=to;draw();view.UpdateLayout();view.ScrollToVerticalOffset(to?0:left);Enter(rows,to?46:-46,210);};
+  head.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;go(false);};
+#if TEST
+  appGo=go;
+#endif
+  var pictures=new Dictionary<Image,Apps.App>();List<Apps.App> shown=null;bool drawn=false;
   Action<IEnumerable<Apps.App>> grid=list=>{
    var g=new WrapPanel{Width=columns*cell,HorizontalAlignment=HorizontalAlignment.Left};rows.Children.Add(g);
-   foreach(var a in list){Image i;var c=AppCell(a,cell,ink,out i);pictures[a]=i;g.Children.Add(c);}};
-  Action draw=delegate{
+   foreach(var a in list){Image i;var c=AppCell(a,cell,ink,out i);pictures[i]=a;g.Children.Add(c);}
+   var tools=Apps.Now.Where(a=>a.Tool).ToList();if(!inside&&tools.Count>0)g.Children.Add(ToolsCell(tools,cell,ink,pictures,()=>go(true)));};
+  draw=delegate{
    var now=Apps.Now;
-   if(shown!=now||rows.Children.Count==0){
-    shown=now;rows.Children.Clear();pictures.Clear();
+   if(shown!=now||drawn!=inside||rows.Children.Count==0){
+    if(inside&&!now.Any(a=>a.Tool))inside=false;shown=now;drawn=inside;title.Text=inside?ToolsName:"Приложения";arrow.Visibility=inside?Visibility.Visible:Visibility.Collapsed;head.Cursor=inside?Cursors.Hand:null;rows.Children.Clear();pictures.Clear();
 #if TEST
     appCells.Clear();
 #endif
     if(now.Count==0){var wait=Label(Apps.Ready?"Приложений не нашлось":"Собираю список…",13,secondary);wait.HorizontalAlignment=HorizontalAlignment.Center;wait.Margin=new Thickness(0,40,0,50);rows.Children.Add(wait);return;}
-    grid(now.Where(a=>!a.Tool));
-    if(now.Any(a=>a.Tool)){var more=Label("Служебные",12,secondary,true);more.Margin=new Thickness(6,14,0,6);rows.Children.Add(more);grid(now.Where(a=>a.Tool));}
+    grid(now.Where(a=>a.Tool==inside));
    }
-   foreach(var pair in pictures)if(pair.Value.Source==null&&pair.Key.Face!=null)pair.Value.Source=pair.Key.Face;};
+   foreach(var pair in pictures)if(pair.Key.Source!=pair.Value.Face)pair.Key.Source=pair.Value.Face;};
   draw();appsWatch=draw;Apps.Changed+=draw;Apps.Ask();return box;}
+ const string ToolsName="Windows и прочее";
+ // A folder with small pictures of what is inside.
+ Border ToolsCell(List<Apps.App> tools,double width,string ink,Dictionary<Image,Apps.App> pictures,Action open){
+  bool day=opt.Theme==1;var cell=Box(13,Brushes.Transparent);cell.Width=width;cell.Height=100;cell.Cursor=Cursors.Hand;AutomationProperties.SetName(cell,ToolsName);
+  var stack=new StackPanel{Margin=new Thickness(5,8,5,0)};cell.Child=stack;
+  var plate=Box(12,Paint(day?"#1C24304E":"#2EFFFFFF"));plate.Width=plate.Height=52;plate.Padding=new Thickness(5.5);var small=new UniformGrid{Columns=3,Rows=3};plate.Child=small;stack.Children.Add(plate);
+  foreach(var a in tools.Take(9)){var i=new Image{Width=11.5,Height=11.5,Source=a.Face};RenderOptions.SetBitmapScalingMode(i,BitmapScalingMode.HighQuality);small.Children.Add(i);pictures[i]=a;}
+  var text=Label(ToolsName,11.5,ink);text.TextAlignment=TextAlignment.Center;text.TextWrapping=TextWrapping.Wrap;text.MaxHeight=31;text.Margin=new Thickness(0,5,0,0);stack.Children.Add(text);
+  var glow=Paint(day?"#14000000":"#22FFFFFF");cell.MouseEnter+=delegate{cell.Background=glow;};cell.MouseLeave+=delegate{cell.Background=Brushes.Transparent;};
+  cell.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;open();};return cell;}
  void LeaveApps(){if(appsWatch==null)return;Apps.Changed-=appsWatch;appsWatch=null;appView=null;
 #if TEST
   appCells.Clear();
@@ -224,11 +263,13 @@ partial class Luna{
   try{Expect(p,screen);if(verb==null&&host!=null&&a.Process!="-")Bounce(p,host);Execute(verb==null?a.Path:a.File,null,screen,null,verb);}
   catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}}
  void AppMenu(Apps.App a){
-  CloseFolder();NewMenu();AddHeading(a.Name);Add("Открыть",()=>OpenApp(a),"\uE8A7");
+  NewMenu();AddHeading(a.Name);Add("Открыть",()=>OpenApp(a),"\uE8A7");
   bool file=a.File.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&File.Exists(a.File);
   if(file)Add("Запуск от администратора",()=>OpenApp(a,"runas"),"\uE7EF");
-  if(!Apps.Pinned(a)&&pins.Count<Profile.Limit)Add("Закрепить в доке",()=>PinApp(a),"\uE718");
-  if(file)Add("Показать файл",()=>Run("explorer.exe","/select,\""+a.File+"\""),"\uE8B7");
+  if(!Apps.Pinned(a)&&pins.Count<Profile.Limit)Add("Закрепить в доке",()=>{CloseFolder();PinApp(a);},"\uE718");
+  // The panel stays open: there may be more to put in order.
+  if(a.Tool)Add("Вернуть к приложениям",()=>Apps.Move(a,false),"\uE8B7");else Add("Убрать в «"+ToolsName+"»",()=>Apps.Move(a,true),"\uE8DE");
+  if(file)Add("Показать файл",()=>{CloseFolder();Run("explorer.exe","/select,\""+a.File+"\"");},"\uE838");
   popup.IsOpen=true;}
  // Next to the folder it came from.
  static void PinApp(Apps.App a){
