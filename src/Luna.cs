@@ -76,7 +76,7 @@ partial class Luna:Window{
     Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();TellDevice();};Sound.Start();
     Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();if(opt.Accent==2){lookChecked=default(DateTime);WatchLook();}};Media.Start();
     Notices.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.NoticesChanged();};if(opt.Bell)Notices.Start();
-    Brightness.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();};Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
+    Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
     Update.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.UpdateMark();if(studio!=null&&studio.page==3)studio.Rebuild();};Update.Start();Refresh();
     if(args.Contains("--settings"))Settings();
     var slow=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(500)};
@@ -170,7 +170,9 @@ partial class Luna:Window{
  IntPtr NoFocus(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
   if(msg==0x21){handled=true;return new IntPtr(3);}return IntPtr.Zero;}
 
- static string DotColor{get{return opt.Theme==1?"#30394E":"#EDF4FF";}}
+ // The plain line is thin and half transparent, so that it does not compete with the icons.
+ static string DotColor{get{return (opt.Mark==0?"#80":"#")+(opt.Theme==1?"30394E":"EDF4FF");}}
+ static double DotThick{get{return opt.Mark==1?5:opt.Mark==2?3.5:2;}}
  void ClearTiles(){
   if(island!=null){island.Close();island=null;}
   foreach(var c in captions.Values)canvas.Children.Remove(c);captions.Clear();if(divider!=null){canvas.Children.Remove(divider);divider=null;}
@@ -336,14 +338,14 @@ partial class Luna:Window{
    SetPos(panels[g],l-6,edge,r-l+12,ph);
    if(g<caps.Count){double round=ph*opt.Round/200.0*.6;SetPos(caps[g],l-6+round,edge-6,Math.Max(10,r-l+12-2*round),17);}
   }
-  double line=opt.Mark==1?5:Math.Round(Math.Min(icon*.48,28)),thick=opt.Mark==1?5:3.5;
+  double line=opt.Mark==1?5:Math.Round(Math.Min(icon*.48,28)),thick=DotThick;
   int cut=Border1();if(cut>=0&&divider==null){divider=Box(1,Paint(opt.Theme==1?"#40000000":"#50FFFFFF"));divider.IsHitTestVisible=false;canvas.Children.Add(divider);}
   if(divider!=null){divider.Visibility=cut>=0?Visibility.Visible:Visibility.Hidden;if(cut>=0){double at=start+step*cut+24*Group(cut);SetPos(divider,at+ext*Math.Tanh((at-center)/step*1.5)-.75,edge+ph*.24,1.5,ph*.52);}}
   for(int i=0;i<buttons.Count;i++){
    double baseX=Base(i)+tileShift[i]*glide.x+room[i],d=(baseX-center)/step;
    double size=icon+zoom.x*opt.Zoom*Math.Exp(-d*d*1.6),cx=baseX+ext*Math.Tanh(d*1.5);
    SetPos(buttons[i],cx-size/2,edge+(reverse?14:ph-14-below-size),size,size);
-   SetPos(dots[i],cx-line/2,edge+(reverse?5:ph-9)-(thick-3.5)/2,line,thick);
+   SetPos(dots[i],cx-line/2,edge+Math.Round((reverse?5:ph-9)-(thick-3.5)/2),line,thick);
    if(below>0){var t=captions[items[i]];t.Width=step-2;Canvas.SetLeft(t,cx-step/2+1);Canvas.SetTop(t,edge+(reverse?14+icon:ph-13-below));double o=1-Math.Min(1,zoom.x*2);if(t.Opacity!=o)t.Opacity=o;}
   }
   UpdateGlass();if(opt.Hide!=0)UpdateStatus();

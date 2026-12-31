@@ -395,7 +395,8 @@ partial class Luna{
   opt.Auto=2;opt.Tint="#F2E9D8";FollowTheme();bool day=opt.Theme==1;opt.Tint="#14302A";FollowTheme();Checks.Is(day&&opt.Theme==0,"text turns dark on a light colour and light on a dark one");Dress(bar);photo("tint.png");opt.Tint="broken";Dress(bar);Checks.Is(true,"a damaged colour does no harm");opt.Auto=1;FollowTheme();Checks.Is(opt.Theme==(WindowsLight()?1:0),"the theme follows Windows");opt.Auto=0;opt.Theme=0;
 
   opt.ActiveAccent=true;opt.Accent=3;opt.AccentColor="#FF4FD8";Dress(bar);bar.Check();var front=bar.dots[bar.items.FindIndex(p=>NameFor(p)=="Discord")];var other=bar.dots[bar.items.FindIndex(p=>NameFor(p)=="msedge")];
-  Checks.Is(front.Background.ToString()==Paint(Accent).ToString()&&other.Background.ToString()==Paint(DotColor).ToString(),"only the program in front has the accent");opt.Accent=3;opt.AccentColor="#7A7877";bar.Check();Checks.Is(front.Background.ToString()==Paint("#AC98FF").ToString(),"a grey accent does not dim it");opt.ActiveAccent=false;opt.Accent=0;
+  Checks.Is(front.Background.ToString()==Paint(Accent).ToString()&&other.Background.ToString()==Paint(DotColor).ToString(),"only the program in front has the accent");
+  Checks.Is(other.Height==2&&Parse(other.Background.ToString(),"#FFFFFF").A==128&&Parse(AttentionColor,"#00FFFFFF").A==255,"the line is thin and pale, a request for attention stays bright");opt.Accent=3;opt.AccentColor="#7A7877";bar.Check();Checks.Is(front.Background.ToString()==Paint("#AC98FF").ToString(),"a grey accent does not dim it");opt.ActiveAccent=false;opt.Accent=0;
 
   opt.Labels=true;opt.Divider=true;var extra=new[]{"Блокнот",@"C:\Windows\notepad.exe",@"C:\Windows\notepad.exe","notepad"};bar.ClearTiles();var more=AllItems();more.Insert(more.Count-1,extra);bar.SetItems(more);bar.Place();Wait(80);
   Checks.Is(bar.captions.Count==bar.items.Count&&bar.ph==height+14,"names under the icons need 14 px");Checks.Is(bar.divider!=null&&bar.divider.IsVisible,"a line stands before the program that is only open");photo("labels.png");
@@ -612,12 +613,6 @@ partial class Luna{
   // Language
   WatchLanguage();int real=typedWith;Checks.Is(sign==null,"the first look at a window is not a switch");
   if(real!=0){typedWith=real==0x409?0x419:0x409;testing=false;int me=own;WatchLanguage();testing=true;Checks.Is(sign!=null&&sign.IsVisible&&sign.Text.Length==2,"a switch shows the language: "+(sign==null?"-":sign.Text));Checks.Is(Soon(()=>!sign.IsVisible,2500),"the sign goes away");}
-
-  // Brightness: two percent there and back
-  Brightness.Refresh();Brightness.Drain();Wait(80);var shown=Brightness.Now;
-  Checks.Is(shown.Count==Forms.Screen.AllScreens.Length,shown.Count+" monitors answer: "+String.Join(", ",shown.Select(d=>d.Name+" "+d.Percent+" %")));
-  if(shown.Count>0){var d=shown.Last();int was=d.Percent,to=was>50?was-4:was+4;try{for(int i=0;i<20;i++)Brightness.Set(d,was+(to-was)*i/19);Brightness.Drain();Thread.Sleep(150);Brightness.Refresh();Brightness.Drain();int got=Brightness.Now.First(x=>x.Device==d.Device).Percent;Checks.Is(Math.Abs(got-to)<=1,"the monitor follows the slider: "+got+" %");}
-   finally{Brightness.Set(d,was);Brightness.Drain();Thread.Sleep(150);Brightness.Refresh();Brightness.Drain();}Checks.Is(Brightness.Now.First(x=>x.Device==d.Device).Percent==was,"brightness is back: "+was+" %");}
 
   // Volume of one application: our own silent player
   string wav=Paths.Data+"silence.wav";using(var w=new BinaryWriter(File.Create(wav))){int n=8000*40;w.Write("RIFF".ToCharArray());w.Write(36+n);w.Write("WAVEfmt ".ToCharArray());w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(8000);w.Write(8000);w.Write((short)1);w.Write((short)8);w.Write("data".ToCharArray());w.Write(n);w.Write(Enumerable.Repeat((byte)128,n).ToArray());}

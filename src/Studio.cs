@@ -143,7 +143,7 @@ partial class Luna{
  for(int i=cuts[g];i<cuts[g+1];i++){
  double x=x0+step*(i+.5)+22*g;
  var icon=Tile(entries[i],size);At(scene,icon,x-size/2,y+8);
- if(opt.Dots&&running.ContainsKey(entries[i][3])){var dot=Box(2,opt.Theme==1?Brushes.Black:Brushes.White);dot.Width=size*.48;dot.Height=3;At(scene,dot,x-dot.Width/2,y+h-8);}
+ if(opt.Dots&&running.ContainsKey(entries[i][3])){var dot=Box(2,Paint(DotColor));dot.Width=size*.48;dot.Height=opt.Mark==0?2:3;At(scene,dot,x-dot.Width/2,y+h-8);}
  }}
  }
  void Row(string name,FrameworkElement control){
@@ -236,7 +236,7 @@ partial class Luna{
    var o=new Options();CopyLook(look,o);o.Size=real.Size;opt=o;
    var plate=Plate(40);plate.Width=100;At(c,plate,8,12);
    var three=new[]{StartTile}.Concat(pins.Where(p=>!IsGroup(p)).Take(2)).ToList();
-   for(int i=0;i<three.Count;i++){At(c,Tile(three[i],23),16+i*30,18);var d=Box(2,null);Shape(d,i==1&&o.ActiveAccent?FrontColor:DotColor);d.Width=o.Mark==1?4:11;d.Height=o.Mark==1?4:2.4;if(i>0)At(c,d,16+i*30+11.5-d.Width/2,45);}
+   for(int i=0;i<three.Count;i++){At(c,Tile(three[i],23),16+i*30,18);var d=Box(2,null);Shape(d,i==1&&o.ActiveAccent?FrontColor:DotColor);d.Width=o.Mark==1?4:11;d.Height=o.Mark==1?4:o.Mark==2?2.4:1.5;if(i>0)At(c,d,16+i*30+11.5-d.Width/2,45);}
   }finally{opt=real;}
   c.Clip=new RectangleGeometry(new Rect(0,0,116,62),11,11);return c;}
  void StyleCards(){
@@ -282,7 +282,7 @@ partial class Luna{
   Head("Правый блок");
   Toggle("Секунды на часах",opt.ClockSeconds,n=>opt.ClockSeconds=n);
   Toggle("Дата под часами",!opt.HideDate,n=>opt.HideDate=!n);
-  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук и яркость"},{"bell","Уведомления"},{"snip","Снимок экрана"},{"usb","Съёмные диски (когда вставлены)"},{"desk","Рабочий стол"},{"clock","Часы"},{"gear","Настройки"}};
+  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук"},{"bell","Уведомления"},{"snip","Снимок экрана"},{"usb","Съёмные диски (когда вставлены)"},{"desk","Рабочий стол"},{"clock","Часы"},{"gear","Настройки"}};
   var order=Status.Order();
   for(int i=0;i<order.Count;i++){
    int at=i;string id=order[i];var line=new StackPanel{Orientation=Orientation.Horizontal};

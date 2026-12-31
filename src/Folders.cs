@@ -56,7 +56,7 @@ partial class Luna{
    var p=item;var cell=new StackPanel{Width=84,Margin=new Thickness(2,4,2,4),Background=Brushes.Transparent,Cursor=Cursors.Hand};
    var tile=Tile(p,54,true);tile.HorizontalAlignment=HorizontalAlignment.Center;tile.Margin=new Thickness(0,4,0,0);cell.Children.Add(tile);
    string name=NameFor(p);bool calling=Calling(name);
-   var dot=Box(2,Paint(calling?AttentionColor:DotColor));dot.Width=22;dot.Height=3;dot.Margin=new Thickness(0,4,0,2);dot.Opacity=opt.Dots&&running.ContainsKey(name)?1:0;cell.Children.Add(dot);
+   var dot=Box(2,Paint(calling?AttentionColor:DotColor));dot.Width=22;dot.Height=opt.Mark==0?2:3;dot.Margin=new Thickness(0,4,0,5-dot.Height);dot.Opacity=opt.Dots&&running.ContainsKey(name)?1:0;cell.Children.Add(dot);
    var text=Label(p[0],11.5,ink);text.TextAlignment=TextAlignment.Center;text.TextTrimming=TextTrimming.CharacterEllipsis;cell.Children.Add(text);
    cell.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;int k=items.IndexOf(group);CloseFolder();SelectTask(p,k<0?tile:buttons[k]);};
    cell.MouseRightButtonUp+=(o,e)=>{e.Handled=true;CloseFolder();Menu(p,group);};
