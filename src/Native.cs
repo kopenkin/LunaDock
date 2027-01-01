@@ -84,6 +84,8 @@ partial class Luna{
  }
  // Back under its window after that window came to the front.
  public void Raise(){if(ready)SetWindowPos(Handle,lastAbove,0,0,0,0,0x13);}
+ // Windows may have moved it as well.
+ public void Back(){RectI r;if(ready&&GetWindowRect(Handle,out r)&&(r.x!=lastX||r.y!=lastY))SetWindowPos(Handle,lastAbove,lastX,lastY,lastW,lastH,0x10);}
  public void HideGlass(){if(ready){SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x97);ready=false;}}
  public void Dispose(){try{if(backdrop!=null)backdrop.Dispose();}catch{}if(Handle!=IntPtr.Zero)DestroyHandle();}
  protected override void WndProc(ref System.Windows.Forms.Message m){

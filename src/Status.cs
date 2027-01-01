@@ -58,9 +58,11 @@ partial class Luna {
   public Status(){
    Title="Luna Dock · Часы";ShowInTaskbar=false;ShowActivated=false;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
    AllowsTransparency=true;Topmost=true;Background=Brushes.Transparent;WindowStartupLocation=WindowStartupLocation.Manual;
+   SourceInitialized+=delegate{((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(Steadied);};
    MouseRightButtonUp+=delegate{Settings();};
    Closed+=delegate{gone=true;foreach(var p in new[]{calendar,sound,bubble,player,notices})if(p!=null)p.IsOpen=false;};
   }
+  IntPtr Steadied(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){return gone?IntPtr.Zero:Follow(Spot,h,msg,lp);}
   protected Border ControlBox(FrameworkElement content,double w,string hint,Action click){
    var b=Box(11,Brushes.Transparent);b.Height=43;b.Width=w;b.Cursor=Cursors.Hand;b.Child=content;
    content.HorizontalAlignment=HorizontalAlignment.Center;content.VerticalAlignment=VerticalAlignment.Center;
@@ -75,13 +77,14 @@ partial class Luna {
    try{Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});}catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}}
   protected TextBlock Glyph(string glyph){
    var t=Label(glyph,20,ink);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");return t;}
+  public readonly Spot Spot=new Spot();
   public void Place(Luna host){
    owner=host;
    var w=DockArea(host.screen);
    bool light=opt.Theme==1;
    ink=light?"#20263B":"#FFFFFF";secondary=light?"#475170":"#E2E5F7";
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
-   if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
+   placing=true;if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;placing=false;Spot.Keep(this,host.scale);
    // The contents are rebuilt only when their appearance changes.
    string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+Sound.MicHere+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;

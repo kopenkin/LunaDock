@@ -73,6 +73,7 @@ partial class Luna{
    window.Draw();
    // The icons go only after the piles are there.
    if(hide){hide=false;ui.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate{if(On)DeskIcons.Hide();}));}}
+  public static bool Back(){return window!=null&&!window.Gone&&window.Spot.Back(window);}
   public static void Place(){if(window!=null&&!window.Gone)window.Draw();}
   // A new Explorer brings a new desktop, and the piles move to it.
   public static void Check(){if(ears==null||window==null)return;var desk=DeskIcons.Desktop;if(desk!=IntPtr.Zero&&(window.Gone||desk!=home))Show();}
@@ -94,7 +95,7 @@ partial class Luna{
   // The corner above is left to the numbers that graphics drivers and games like to show there.
   const double CellW=112,CellH=124,Edge=10,Above=46;
   [StructLayout(LayoutKind.Sequential)]struct Position{public IntPtr h,after;public int x,y,w,l,flags;}
-  readonly Canvas canvas=new Canvas();public bool Over,Gone;
+  readonly Canvas canvas=new Canvas();public bool Over,Gone;public readonly Spot Spot=new Spot();
   Popup open;string openKind;DispatcherTimer care;Action redraw;FrameworkElement openCell;DateTime clicked;
   readonly List<KeyValuePair<Image,Desk.Thing>> shown=new List<KeyValuePair<Image,Desk.Thing>>();
 #if TEST
@@ -114,7 +115,7 @@ partial class Luna{
    if(Gone)return;var screen=Screen.PrimaryScreen;double scale=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;var area=DockArea(screen);
    double high=area.Height/scale-Above-Edge;int rows=Math.Max(1,(int)(high/CellH)),n=Desk.Now.Count,columns=Math.Max(1,(n+rows-1)/rows);bool left=opt.StackSide==1;
    double w=columns*CellW,h=Math.Min(n,rows)*CellH;if(h<=0)h=1;
-   Width=w;Height=h;Top=area.Top/scale+Above;Left=left?area.Left/scale+Edge:area.Right/scale-Edge-w;
+   Width=w;Height=h;Top=area.Top/scale+Above;Left=left?area.Left/scale+Edge:area.Right/scale-Edge-w;Spot.Keep(this,scale);
    canvas.Children.Clear();shown.Clear();
 #if TEST
    Cells.Clear();Files=Desk.Now.Sum(p=>p.Things.Count);

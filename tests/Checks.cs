@@ -723,6 +723,16 @@ partial class Luna{
    pretend=()=>new Forms.Screen[0];Refresh();Wait(200);Checks.Is(bars.Count==0&&Here()==null,"no monitor at all, as in a remote session: nothing breaks");TellCaps(true);pretend=null;Refresh();Wait(500);Checks.Is(bars.Count==all.Length&&slips.Count==0,"and everything returns");}
   Forms.Screen other=all.Last();string where=Layout();Checks.Is(where.Contains(other.DeviceName),"a change of the layout is noticed");
 
+  // A game changes the mode of the screen and Windows moves the windows, the monitors are the same afterwards
+  Refresh();Wait(500);var moved1=bars[0];IntPtr hb=new WindowInteropHelper(moved1).Handle,hs=new WindowInteropHelper(moved1.status).Handle;RectI home1,home2,now1;GetWindowRect(hb,out home1);GetWindowRect(hs,out home2);
+  Action shove=()=>{SetWindowPos(hb,IntPtr.Zero,home1.x,home1.y-360,0,0,0x415);SetWindowPos(hs,IntPtr.Zero,home2.x-640,home2.y-360,0,0,0x415);};Func<bool> atHome=()=>{RectI ra,rb;GetWindowRect(hb,out ra);GetWindowRect(hs,out rb);return ra.Equals(home1)&&rb.Equals(home2);};
+  SetWindowPos(hb,IntPtr.Zero,home1.x,home1.y-84,0,0,0x15);SetWindowPos(hs,IntPtr.Zero,home2.x,home2.y-84,0,0,0x15);Checks.Is(atHome(),"pushed up after a game, the dock does not move at all");SetWindowPos(hb,IntPtr.Zero,0,0,700,50,0x16);Checks.Is(atHome(),"nor does it change its size");
+  shove();Checks.Is(!atHome(),"the dock is moved up by somebody else");Checks.Is(Soon(atHome,1000),"and is back in its place within a second");Checks.Is(Math.Abs(moved1.Top*moved1.scale-home1.y)<1&&Math.Abs(moved1.status.Left*moved1.scale-home2.x)<1,"it knows its place again, so the glass and the mouse agree with it");
+  shove();Steady();Checks.Is(atHome(),"the slow timer puts it back as well");moved1.Hide();SetWindowPos(hb,IntPtr.Zero,home1.x,home1.y-360,0,0,0x415);Steady();moved1.Show();GetWindowRect(hb,out now1);Checks.Is(now1.Equals(home1),"moved while it was hidden for a game: it appears in its place");
+  SetWindowPos(hb,IntPtr.Zero,home1.x,home1.y,800,60,0x414);Steady();GetWindowRect(hb,out now1);Checks.Is(now1.Equals(home1),"its size comes back too");
+  var pane=new Glass();if(pane.enabled){pane.Place(IntPtr.Zero,-3000,500,200,60);SetWindowPos(pane.Handle,IntPtr.Zero,-3000,140,0,0,0x15);pane.Back();GetWindowRect(pane.Handle,out now1);Checks.Is(now1.x==-3000&&now1.y==500,"and so does the glass");}pane.Dispose();
+  Wait(1200);int calmFixes=0;for(int i=0;i<5;i++){var was=steadied;Steady();if(steadied!=was)calmFixes++;}Checks.Is(calmFixes==0,"a dock that stands right is left alone");
+
   // A drag that was never finished
   var bar=bars[0];bar.grab=bar.items[2];bar.dragging=true;pulse=new Pulse(own,true);using(var none=new EventWaitHandle(false,EventResetMode.AutoReset))for(int i=0;i<4;i++){Slow(none);Wait(20);}Checks.Is(bar.grab==null&&!bar.Busy,"a drag without an end does not hold the dock");
 

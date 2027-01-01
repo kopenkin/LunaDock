@@ -115,6 +115,7 @@ partial class Luna:Window{
   foreach(var b in bars)if(b.grab==null||(GetAsyncKeyState(1)&0x8000)!=0)b.orphan=0;else if(++b.orphan>2){b.orphan=0;var held=b.items.IndexOf(b.grab);if(held>=0)b.Release(b.grab,b.buttons[held]);b.grab=null;b.dragging=false;}
   if(bars.Any(b=>b.Busy))return;
   if(layout!=Layout()){Refresh();return;}
+  Steady();
   if(dirty||(DateTime.UtcNow-sampled).TotalSeconds>10)Pump();
   else foreach(var b in bars)b.Check();
  }
@@ -161,7 +162,7 @@ partial class Luna:Window{
   ShowInTaskbar=false;ShowActivated=false;Topmost=true;Title="Luna Dock";WindowStartupLocation=WindowStartupLocation.Manual;
   Left=s.WorkingArea.Left+20;Top=s.WorkingArea.Top+20;Height=116;Width=600;var layers=new Grid();layers.Children.Add(canvas);layers.Children.Add(veil);Content=layers;
   SetItems(AllItems());
-  SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(NoFocus);};
+  SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(NoFocus);((HwndSource)PresentationSource.FromVisual(this)).AddHook(Steadied);};
   hoverTimer.Tick+=delegate{HoverTick();};
   MouseRightButtonUp+=delegate{CloseFolder();Menu(null);};
   MouseMove+=delegate{if(opt.Magnify)Wake();};MouseEnter+=delegate{Flakes();};
@@ -173,6 +174,7 @@ partial class Luna:Window{
  }
  IntPtr NoFocus(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
   if(msg==0x21){handled=true;return new IntPtr(3);}return IntPtr.Zero;}
+ IntPtr Steadied(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){return retired?IntPtr.Zero:Follow(spot,h,msg,lp);}
 
  // The plain line is thin and half transparent, so that it does not compete with the icons.
  static string DotColor{get{return (opt.Mark==0?"#80":"#")+(opt.Theme==1?"30394E":"EDF4FF");}}
@@ -264,7 +266,7 @@ partial class Luna:Window{
   mid=length/2+Math.Min((opt.Align-1)*Math.Max(0,free-6),free-reserve);start=mid-span/2;
   double wide=vertical?depth:length,high=vertical?length:depth;
   double left=vertical&&!reverse?w.Right/scale-wide:w.Left/scale,top=!vertical&&!reverse?w.Bottom/scale-high:w.Top/scale;
-  if(Width!=wide)Width=wide;if(Height!=high)Height=high;if(Left!=left)Left=left;if(Top!=top)Top=top;
+  placing=true;if(Width!=wide)Width=wide;if(Height!=high)Height=high;if(Left!=left)Left=left;if(Top!=top)Top=top;placing=false;spot.Keep(this,scale);
   string key=ph+"|"+opt.Theme+"|"+opt.Auto+opt.Tint+"|"+Snowing+vertical+"|"+opt.Opacity+"|"+opt.Round+"|"+opt.Shade+"|"+(groups.Count-1);
   if(key!=plateKey){
    foreach(var b in panels)canvas.Children.Remove(b);panels.Clear();foreach(var c in caps)canvas.Children.Remove(c);caps.Clear();
