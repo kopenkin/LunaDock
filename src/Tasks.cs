@@ -51,7 +51,7 @@ partial class Luna{
  var list=new List<string[]>(pins);if(opt.StartPanel)list.Insert(0,StartTile);
  if(opt.Live&&!testing)list.AddRange(extras.Values.Where(x=>running.ContainsKey(x[3])&&!Pinned(x[3])).OrderBy(x=>x[0]));
  if(opt.Live)list.AddRange(Recents.Closed());
- if(opt.Bin&&(!testing||binInTests))list.Add(BinTile);
+ if(Shelf.Shown)list.Add(ShelfTile);if(opt.Bin&&(!testing||binInTests))list.Add(BinTile);
  return list;}
  Point origin;string[] grab,hover;bool dragging;
  DispatcherTimer hoverTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(430)};
@@ -63,7 +63,7 @@ partial class Luna{
  SetForegroundWindow(h);
  }
  void SelectTask(string[] p,FrameworkElement tile){
- if(p==StartTile){Combo(0x11,0x1B);return;}if(IsGroup(p)||IsApps(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
+ if(p==StartTile){Combo(0x11,0x1B);return;}if(IsShelf(p)&&Shelf.Now.Count==0)return;if(IsGroup(p)||IsApps(p)||IsShelf(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
  if(running.TryGetValue(NameFor(p),out h)&&IsWindow(h)){
  var foreground=GetForegroundWindow();List<IntPtr> group;
  if(windows.TryGetValue(NameFor(p),out group)){
@@ -91,6 +91,7 @@ partial class Luna{
  tile.MouseLeftButtonDown+=(o,e)=>{
  ClosePeek();Land(tile);grab=item;origin=e.GetPosition(this);tile.CaptureMouse();e.Handled=true;};
  tile.MouseMove+=(o,e)=>{
+ if(grab==item&&IsShelf(item)&&e.LeftButton==MouseButtonState.Pressed&&(e.GetPosition(this)-origin).Length>=6){tile.ReleaseMouseCapture();Carry(Shelf.Now.ToList());return;}
  if(grab!=item||!pins.Contains(item)||e.LeftButton!=MouseButtonState.Pressed)return;
  var d=e.GetPosition(this)-origin;
  if(d.Length<5&&!dragging)return;

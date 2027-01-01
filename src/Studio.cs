@@ -283,7 +283,7 @@ partial class Luna{
   Head("Правый блок");
   Toggle("Секунды на часах",opt.ClockSeconds,n=>opt.ClockSeconds=n);
   Toggle("Дата под часами",!opt.HideDate,n=>opt.HideDate=!n);
-  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук"},{"bell","Уведомления"},{"snip","Снимок экрана"},{"usb","Съёмные диски (когда вставлены)"},{"desk","Рабочий стол"},{"clock","Часы"},{"gear","Настройки"}};
+  var names=new System.Collections.Generic.Dictionary<string,string>{{"tray","Скрытые значки Windows"},{"lang","Язык"},{"net","Сеть"},{"sound","Звук"},{"bell","Уведомления"},{"snip","Снимок экрана"},{"mic","Микрофон"},{"usb","Съёмные диски (когда вставлены)"},{"desk","Рабочий стол"},{"clock","Часы"},{"gear","Настройки"}};
   var order=Status.Order();
   for(int i=0;i<order.Count;i++){
    int at=i;string id=order[i];var line=new StackPanel{Orientation=Orientation.Horizontal};
@@ -294,6 +294,9 @@ partial class Luna{
   Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
   Toggle("Снимок и текст с экрана: Ctrl + Alt + S"+(taken.Contains(KeySnip)?"  (занято)":""),opt.SnipKey,n=>opt.SnipKey=n);
   Toggle("Все окна карточками: Alt + Ё"+(taken.Contains(KeyAll)?"  (занято)":""),opt.SwitchKey,n=>opt.SwitchKey=n);
+  Toggle("Микрофон для всех программ: Ctrl + Alt + X"+(taken.Contains(KeyMic)?"  (занято)":""),opt.MicKey,n=>opt.MicKey=n);
+  Toggle("Сигнал, когда Claude или Codex закончил",opt.Agents,n=>{opt.Agents=n;FollowAgents();});
+  Toggle("Полка: появляется, когда тянете файлы на док",opt.Shelf,n=>opt.Shelf=n);
   Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
   Toggle("Колокольчик: уведомления и буфер обмена",opt.Bell,n=>{opt.Bell=n;if(n)Notices.Start();});
   Toggle("Папка «Приложения»",pins.Any(IsApps),n=>{if(n)AddApps();else pins.RemoveAll(IsApps);Profile.SavePins(pins);});
@@ -306,7 +309,7 @@ partial class Luna{
   Toggle("Скорость сети вместо значка",opt.NetSpeed,n=>opt.NetSpeed=n);
   var city=Field(opt.City??"");city.Width=230;AutomationProperties.SetName(city,"Город для погоды");
   city.LostKeyboardFocus+=delegate{string t=city.Text.Trim();if(t==opt.City)return;opt.City=t;Keep();Weather.Ask();};Row("Погода в календаре: город",city);
-  var note=Label("Погода берётся с open-meteo.com: туда уходит только название города. Оставьте поле пустым, и док никуда не обратится. Колесо мыши над значком меняет громкость этого приложения.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,8,0,0);body.Children.Add(note);
+  var note=Label("Погода берётся с open-meteo.com: туда уходит только название города. Оставьте поле пустым, и док никуда не обратится. Колесо мыши над значком меняет громкость этого приложения. Для сигнала от Claude и Codex док смотрит в их журналах на этом компьютере только отметки начала и конца ответа и название беседы, никуда их не отправляет.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,8,0,0);body.Children.Add(note);
  }
  void UpdateRows(){
   var line=new StackPanel{Orientation=Orientation.Horizontal};var state=Label(Update.Message,13,muted);state.Margin=new Thickness(0,0,12,0);line.Children.Add(state);

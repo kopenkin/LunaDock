@@ -141,13 +141,15 @@ partial class Luna{
    if(w<33||h<33)return false;Func<int,int,int> alpha=(x,y)=>data[(y*w+x)*4+3];
    for(int k=0;k<w;k++)if(alpha(k,0)==0||alpha(k,h-1)==0)return false;for(int k=0;k<h;k++)if(alpha(0,k)==0||alpha(w-1,k)==0)return false;
    for(int k=3;k<w-3;k++)if(alpha(k,3)!=0||alpha(k,h-4)!=0)return false;for(int k=3;k<h-3;k++)if(alpha(3,k)!=0||alpha(w-4,k)!=0)return false;return true;}
-  static BitmapSource Picture(string path,int size,out bool framed){
+  // The picture of a file: what is in it, or the icon of its kind.
+  public static BitmapSource Thumb(string path,int size){bool framed;return Picture(path,size,out framed,0);}
+  static BitmapSource Picture(string path,int size,out bool framed,int kind=5){
    framed=false;
    var iid=typeof(IShellItem).GUID;IShellItem item;if(SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out item)!=0)return null;
    IntPtr h=IntPtr.Zero,dc=IntPtr.Zero;
    try{
     // Only the icon, larger or smaller as it is.
-    if(((IPictures)item).GetImage(new SizeI{w=size,h=size},5,out h)!=0||h==IntPtr.Zero)return null;
+    if(((IPictures)item).GetImage(new SizeI{w=size,h=size},kind,out h)!=0||h==IntPtr.Zero)return null;
     Bitmap b;if(GetObject(h,Marshal.SizeOf(typeof(Bitmap)),out b)==0||b.width<1||b.height==0)return null;
     int w=b.width,l=Math.Abs(b.height);var data=new byte[w*l*4];var info=new Header{size=40,width=w,height=-l,planes=1,bits=32};
     dc=CreateCompatibleDC(IntPtr.Zero);if(GetDIBits(dc,h,0,(uint)l,data,ref info,0)==0)return null;

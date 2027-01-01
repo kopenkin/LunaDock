@@ -35,13 +35,13 @@ partial class Luna{
  void CloseFolder(){Conceal(folder);}
  void OpenFolder(string[] group,FrameworkElement tile){
   if(folder!=null){bool same=folderItem==group;var old=folder;CloseFolder();if(same)return;if(old.IsOpen){leaving.Remove(old);old.IsOpen=false;}}
-  ClosePeek();var box=IsApps(group)?AppsSheet():FolderSheet(group);folderItem=group;
+  ClosePeek();var box=IsApps(group)?AppsSheet():IsShelf(group)?ShelfSheet():FolderSheet(group);folderItem=group;
   folder=new Popup{PlacementTarget=tile,AllowsTransparency=true,StaysOpen=true,Child=box,
    Placement=!vertical?(reverse?PlacementMode.Bottom:PlacementMode.Top):reverse?PlacementMode.Right:PlacementMode.Left};
   box.Measure(new Size(900,900));
   if(vertical)folder.VerticalOffset=(tile.ActualHeight-box.DesiredSize.Height)/2;else folder.HorizontalOffset=(tile.ActualWidth-box.DesiredSize.Width)/2;
   if(!vertical)folder.VerticalOffset=reverse?22:-22;else folder.HorizontalOffset=reverse?22:-22;
-  var mine=folder;if(!IsApps(group))LeaveApps();folder.Closed+=delegate{if(folder!=mine)return;LeaveApps();folderWatch.Stop();folder=null;folderItem=null;Wake();};
+  var mine=folder;if(!IsApps(group))LeaveApps();if(!IsShelf(group))LeaveShelf();folder.Closed+=delegate{if(folder!=mine)return;LeaveApps();LeaveShelf();folderWatch.Stop();folder=null;folderItem=null;Wake();};
   if(folderWatch==null){folderWatch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(30)};folderWatch.Tick+=delegate{
    bool press=Pressed();if(folder==null||menu||!press)return;
    var at=System.Windows.Forms.Cursor.Position;if(!Status.Inside((FrameworkElement)folder.Child,at)&&!Status.Inside(canvas,at))CloseFolder();};}

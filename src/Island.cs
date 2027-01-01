@@ -56,7 +56,7 @@ partial class Luna{
   }
   void Wait(double ms){timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();}
   public void Tell(string key,FrameworkElement picture,string title,string more,double level,double middle,Action onClick){
-   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick};double stay=level>=0?1300:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
+   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick};double stay=level>=0?1300:key.StartsWith("agent")?6000:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
    if(big!=null){if(key!=Key){act.Until=DateTime.UtcNow.AddSeconds(4);Beside1(act);}return;}
    if(before!=null&&before.Key==key)Beside1(null);
    else if(now!=null&&now.Key!=key&&now.Until>DateTime.UtcNow.AddMilliseconds(300)){var old=now;old.Until=DateTime.UtcNow.AddMilliseconds(stay+1700);face.Child=null;Beside1(old);}
@@ -122,7 +122,7 @@ partial class Luna{
   var b=Here();if(b!=null&&!(b.status!=null&&b.status.PanelOpen))b.Say("device",Symbol("\uE7F6",18,opt.Theme==1?"#20263B":"#FFFFFF"),d.Name,"Звук теперь здесь",-1);
  }
  void TileWheel(string[] p,FrameworkElement tile,int steps){
-  if(p==StartTile||IsGroup(p)||IsBin(p)||IsApps(p))return;
+  if(p==StartTile||IsGroup(p)||IsBin(p)||IsApps(p)||IsShelf(p))return;
   string name=NameFor(p);double middle=Canvas.GetLeft(tile)+tile.Width/2;
   Sound.NudgeApp(name,steps,(found,level)=>{
    if(found)Say("app:"+name,Tile(p,28),p[0],null,level,middle);else Say("app:"+name,Tile(p,28),p[0],"Сейчас без звука",-1,middle);});

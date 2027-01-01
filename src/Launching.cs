@@ -42,7 +42,7 @@ partial class Luna{
  static bool CanPin(string f){return Directory.Exists(f)||new[]{".lnk",".exe",".url"}.Contains(Path.GetExtension(f).ToLowerInvariant());}
  // Programs and shortcuts are pinned to the dock as before. Everything else is meant for the icon under it.
  static bool Accepts(string[] p,string[] files){
-  if(files==null||files.Length==0||p==StartTile||IsGroup(p)||IsApps(p))return false;
+  if(files==null||files.Length==0||p==StartTile||IsGroup(p)||IsApps(p))return false;if(IsShelf(p))return !Shelf.Leaving;
   return IsBin(p)||Directory.Exists(p[1])||!files.All(CanPin)&&!p[1].EndsWith(@"\explorer.exe",StringComparison.OrdinalIgnoreCase);}
  void BindDrop(FrameworkElement tile,string[] item){
   tile.AllowDrop=true;
@@ -53,11 +53,11 @@ partial class Luna{
   tile.DragEnter+=over;tile.DragOver+=over;tile.DragLeave+=delegate{tile.Opacity=1;};
   tile.Drop+=(o,e)=>{
    tile.Opacity=1;var files=e.Data.GetDataPresent(DataFormats.FileDrop)?(string[])e.Data.GetData(DataFormats.FileDrop):null;
-   if(!Accepts(item,files))return;e.Handled=true;Dispatcher.BeginInvoke(new Action(delegate{OpenFiles(item,files);}));};
+   if(!Accepts(item,files))return;e.Handled=true;e.Effects=DragDropEffects.Copy&e.AllowedEffects;Dispatcher.BeginInvoke(new Action(delegate{OpenFiles(item,files);}));};
  }
  void OpenFiles(string[] p,string[] files){
   try{
-   if(IsBin(p)){ToBin(files);return;}
+   if(IsShelf(p)){Shelf.Add(files);return;}if(IsBin(p)){ToBin(files);return;}
    if(Directory.Exists(p[1])){CopyTo(files,p[1]);return;}
    Expect(p,screen);Bounce(p);
    if(p[1].StartsWith(@"shell:AppsFolder\",StringComparison.OrdinalIgnoreCase)){

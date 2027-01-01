@@ -11,7 +11,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -27,6 +27,8 @@ class Checks{
    if(args[0]=="monitors")Luna.MonitorChecks();
    if(args[0]=="windows")Luna.WindowChecks();
    if(args[0]=="media")Luna.MediaChecks();
+   if(args[0]=="agents")Luna.AgentChecks();
+   if(args[0]=="shelf")Luna.ShelfChecks();
    if(args[0]=="extras")Luna.ExtraChecks();
    if(args[0]=="apps")Luna.AppChecks();
    if(args[0]=="update")Luna.UpdateChecks(args.Contains("--online"));
@@ -236,6 +238,7 @@ partial class Luna{
   string current=s.Devices.First(d=>d.Current).Id;Sound.Use(current);Sound.Drain();Wait(300);Sound.Drain();
   Checks.Is(Sound.Now.Devices.First(d=>d.Current).Id==current&&!File.ReadAllText(Paths.Data+"checks.log").Contains("not changed"),"Windows accepts the choice of a device (the current one was chosen again)");
   var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
+  MicChecks(bar);
   for(int theme=0;theme<3;theme++){opt.Theme=theme;bar.ClearTiles();bar.SetItems(AllItems());bar.Place();Save(bar.status.SoundSheet(),"sound"+theme+".png");}
   Checks.Is(true,"panel drawn in three themes");
   bar.status.Click();var panel=bar.status.Panel;var body=(FrameworkElement)panel.Child;body.Opacity=0;Wait(350);
@@ -340,6 +343,102 @@ partial class Luna{
   Wait(150);var g=pins[2];NewGroup(g);g=pins[2];int inside=Inside(g).Count;IntoGroup(pins.First(IsApps),g);Checks.Is(Inside(g).Count==inside&&pins.Any(IsApps),"it does not go into another folder");Dissolve(g);Wait(150);
   int objects=GetGuiResources(Process.GetCurrentProcess().Handle,0);for(int i=0;i<40;i++)Apps.Picture(Apps.Now[i%Apps.Now.Count].Path,96);int later=GetGuiResources(Process.GetCurrentProcess().Handle,0);Checks.Is(later-objects<8,"pictures leave nothing in Windows: "+objects+" -> "+later);
   bar.retired=true;bar.Close();
+ }
+ static bool MicBusy(){
+  foreach(string tail in new[]{"",@"\NonPackaged"})using(var k=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"+tail)){
+   if(k==null)continue;foreach(string n in k.GetSubKeyNames())using(var a=k.OpenSubKey(n)){object v=a.GetValue("LastUsedTimeStop");if(v is long&&(long)v==0&&a.GetValue("LastUsedTimeStart")!=null)return true;}}
+  return false;}
+ static void MicChecks(Luna bar){
+  Checks.Is(Sound.RealMic(4,"USB")&&Sound.RealMic(5,"BTHHFENUM")&&!Sound.RealMic(4,"ROOT")&&!Sound.RealMic(2,"USB"),"real microphones are told from virtual channels and line inputs");
+  var wav=Notes(new[]{660,440});Checks.Is(wav.Length==44+2*4009*2&&BitConverter.ToInt32(wav,4)==wav.Length-8,"the answer during a game is a proper sound");
+  Sound.Drain();Wait(200);if(!Sound.MicHere){Checks.Is(!Status.Visible("mic"),"no microphone, no button");return;}
+  bar.Place();Checks.Is(Status.Visible("mic")&&bar.status.MicSign.StartsWith("\uE720")==!Sound.MicOff,"the button shows the microphone, silent now: "+Sound.MicOff);
+  if(Sound.MicOff||MicBusy()){Checks.Is(true,"the microphone is in use or silent already and is left alone");return;}
+  Action<bool> none=x=>{};bool told=false,back=true;
+  try{Sound.ToggleMic(x=>told=x);Sound.Drain();Wait(150);bool off=Sound.MicOff;bar.status.MicLook();string sign=bar.status.MicSign;Save((FrameworkElement)bar.status.Content,"mic-off.png");bool held=File.Exists(Paths.Data+"mic-muted.txt");
+   Sound.ToggleMic(x=>back=x);Sound.Drain();Wait(150);
+   Checks.Is(off&&told&&sign.StartsWith("\uEC54")&&held,"one press silences every microphone, the sign turns red");
+   Checks.Is(!Sound.MicOff&&!back&&!File.Exists(Paths.Data+"mic-muted.txt"),"the next one brings them back");
+  }finally{if(Sound.MicOff){Sound.ToggleMic(none);Sound.Drain();}}
+ }
+ public static void AgentChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;pins=Profile.LoadPins();
+  string home=Paths.Data+"agents",projects=home+@"\.claude\projects\p",states=home+@"\.claude\sessions",codex=home+@"\.codex\sessions\2027\01\01";if(Directory.Exists(home))Directory.Delete(home,true);foreach(string d in new[]{projects,states,codex,projects+@"\s\subagents"})Directory.CreateDirectory(d);
+  Func<DateTime,string> stamp=d=>d.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");Func<string> now=()=>stamp(DateTime.UtcNow);
+  Func<string,string,string,string,string> claude=(type,inner,host,when)=>"{\"parentUuid\":null,\"isSidechain\":false,\"message\":{"+inner+"},\"type\":\""+type+"\",\"timestamp\":\""+(when??now())+"\",\"entrypoint\":\""+host+"\"}\n";
+  Func<string,string> ask=host=>claude("user","\"role\":\"user\",\"content\":\"text\"",host,null),end=host=>claude("assistant","\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"stop_reason\":\"end_turn\"",host,null),
+   step=host=>claude("assistant","\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\"}],\"stop_reason\":\"tool_use\"",host,null),result=host=>claude("user","\"content\":[{\"type\":\"tool_result\",\"content\":\"{\\\"stop_reason\\\":\\\"end_turn\\\"}\"}]",host,null),
+   question=host=>claude("assistant","\"content\":[{\"type\":\"tool_use\",\"name\":\"AskUserQuestion\"}],\"stop_reason\":\"tool_use\"",host,null);
+  Action<string,string> add=(f,t)=>File.AppendAllText(f,t,new System.Text.UTF8Encoding(false));
+  string old=stamp(DateTime.UtcNow.AddHours(-1)),a1=projects+@"\a1.jsonl",a2=projects+@"\a2.jsonl";
+  add(a2,claude("assistant","\"stop_reason\":\"end_turn\"","t3-code",old));
+  var heard=new List<Agents.News>();Action<Agents.News> ear=n=>heard.Add(n);Agents.Heard+=ear;Agents.Home=home;Agents.Start();Wait(200);
+  add(a1,"{\"type\":\"custom-title\",\"customTitle\":\"Док для Windows\",\"sessionId\":\"a1\"}\n"+ask("t3-code")+step("t3-code"));Wait(500);add(a1,result("t3-code"));Wait(2600);
+  Checks.Is(heard.Count==0,"nothing is said while Claude works");
+  var t0=Stopwatch.StartNew();add(a1,end("t3-code"));Checks.Is(Soon(()=>heard.Count>0,6000)&&heard[0].Done&&heard[0].Agent=="Claude"&&heard[0].Title=="Док для Windows"&&heard[0].Host=="t3-code"&&heard[0].Took.TotalSeconds>2&&heard[0].Took.TotalSeconds<9,"Claude has finished: heard after "+t0.ElapsedMilliseconds+" ms, with the name of the talk and the time");
+  heard.Clear();add(a1,ask("t3-code")+end("t3-code"));Wait(400);add(a1,ask("t3-code")+step("t3-code"));Wait(3200);Checks.Is(heard.Count==0,"an answer followed by the next message of the queue is not the end");
+  string half=end("t3-code");add(a1,half.Substring(0,60));Wait(600);add(a1,half.Substring(60));Checks.Is(Soon(()=>heard.Count==1,5000),"a line that comes in two pieces is understood");
+  heard.Clear();
+  // Things that are not news, all at once.
+  add(a2,claude("assistant","\"stop_reason\":\"end_turn\"","t3-code",old));add(projects+@"\b1.jsonl",ask("sdk-cli")+end("sdk-cli"));add(projects+@"\s\subagents\c1.jsonl",ask("t3-code")+end("t3-code"));add(projects+@"\b2.jsonl",ask("t3-code")+end("t3-code").Replace("\"isSidechain\":false","\"isSidechain\":true"));add(projects+@"\b3.jsonl",ask("t3-code")+result("t3-code"));
+  Func<string,string,string> codexLine=(type,rest)=>"{\"timestamp\":\""+now()+"\",\"type\":\"event_msg\",\"payload\":{\"type\":\""+type+"\""+rest+"}}\n";Func<string,string,string> meta=(id,source)=>"{\"timestamp\":\""+now()+"\",\"type\":\"session_meta\",\"payload\":{\"id\":\""+id+"\",\"originator\":\"T3 Code\",\"source\":"+source+"}}\n";
+  add(codex+@"\rollout-g.jsonl",meta("g","{\"subagent\":{\"other\":\"guardian\"}}")+codexLine("task_started","")+codexLine("task_complete",""));add(codex+@"\rollout-x.jsonl",meta("x","\"vscode\"")+codexLine("task_started","")+codexLine("turn_aborted",""));
+  Wait(3600);Checks.Is(heard.Count==0,"old answers, helpers, scripts, quotes and stopped work are not news: "+heard.Count);
+  File.WriteAllText(home+@"\.codex\session_index.jsonl","{\"id\":\"k\",\"thread_name\":\"Сайт\"}\n");
+  using(var open=new FileStream(codex+@"\rollout-k.jsonl",FileMode.Create,FileAccess.Write,FileShare.ReadWrite)){
+   // Codex never closes its journal.
+   Action<string> put=s=>{var b=System.Text.Encoding.UTF8.GetBytes(s);open.Write(b,0,b.Length);open.Flush();};
+   put(meta("k","\"vscode\"")+codexLine("task_started",""));Wait(1500);put(codexLine("token_count",""));Wait(1200);bool quiet=heard.Count==0;t0.Restart();put(codexLine("task_complete",",\"last_agent_message\":\"x\""));
+   Checks.Is(quiet&&Soon(()=>heard.Count==1,7000)&&heard[0].Agent=="Codex"&&heard[0].Done&&heard[0].Title=="Сайт","Codex has finished, its journal stays open: heard after "+t0.ElapsedMilliseconds+" ms");}
+  heard.Clear();add(a1,ask("t3-code")+question("t3-code"));Checks.Is(Soon(()=>heard.Count==1,4000)&&!heard[0].Done,"a question to the user is heard");
+  string state=states+@"\77.json";Func<string,string> word=s=>"{\"pid\":77,\"sessionId\":\"a1\",\"entrypoint\":\"t3-code\",\"status\":\""+s+"\"}";File.WriteAllText(state,word("waiting"));Wait(1800);Checks.Is(heard.Count==1,"and only once");
+  add(a1,result("t3-code"));Wait(400);File.WriteAllText(state,word("busy"));Wait(400);heard.Clear();File.WriteAllText(state,word("waiting"));Checks.Is(Soon(()=>heard.Count==1,4000)&&!heard[0].Done,"so is a wait for a permission");
+  add(a1,result("t3-code"));Wait(300);File.WriteAllText(state,word("busy"));Wait(300);heard.Clear();File.WriteAllText(state,word("waiting"));Wait(450);File.WriteAllText(state,word("busy"));Wait(1900);Checks.Is(heard.Count==0,"a permission given at once is not worth a word");
+  // A very long journal is not read from its beginning.
+  string big=projects+@"\big.jsonl";using(var w=new StreamWriter(big,false,new System.Text.UTF8Encoding(false)))for(int i=0;i<3000;i++)w.Write(claude("user","\"content\":\""+new string('x',20000)+"\"","t3-code",old));Wait(900);
+  heard.Clear();var me=Process.GetCurrentProcess();me.Refresh();var cpu=me.TotalProcessorTime;add(big,ask("t3-code")+end("t3-code"));bool found=Soon(()=>heard.Count==1,6000);me.Refresh();Checks.Is(found&&(me.TotalProcessorTime-cpu).TotalMilliseconds<900,"a journal of "+new FileInfo(big).Length/1048576+" MB is no work: "+(me.TotalProcessorTime-cpu).TotalMilliseconds.ToString("0")+" ms");
+
+  // What the dock says.
+  Agents.Heard-=ear;opt.Agents=true;opt.Island=true;var bar=new Luna(Forms.Screen.FromPoint(Forms.Cursor.Position));bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(300);
+  Checks.Is(Hosts("t3-code","T3 Code (Beta)")&&Hosts("T3 Code","T3 Code")&&Hosts("claude-desktop","Claude")&&Hosts("codex_work_desktop","ChatGPT")&&Hosts("Codex Desktop","Codex")&&Hosts("cli","WindowsTerminal")&&Hosts("claude-vscode","Code")&&!Hosts("t3-code","Claude"),"the window of each program is known");
+  var w1=new Window{Width=200,Height=100,Left=-5000,Top=-5000,ShowActivated=false,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Title="x"};w1.Show();var h=new WindowInteropHelper(w1).Handle;windows["T3 Code (Beta)"]=new List<IntPtr>{h};tracked.Add(h);
+  TellAgent(new Agents.News{Id="a1",Agent="Claude",Host="t3-code",Title="Док для Windows",Done=true,Took=TimeSpan.FromMinutes(4.2)});Wait(500);
+  Checks.Is(bar.island!=null&&bar.island.Shown&&bar.island.Text=="Claude закончил"&&attention.Contains(h),"the capsule says who has finished and the icon is marked");
+  Save((FrameworkElement)bar.island.Content,"agent.png");Checks.Is(Span(TimeSpan.FromSeconds(20))=="меньше минуты"&&Span(TimeSpan.FromMinutes(4.2))=="4 мин"&&Span(TimeSpan.FromMinutes(75))=="1 ч 15 мин","the time is told in words");
+  Wait(3600);Checks.Is(bar.island.Shown,"it stays longer than a turn of the volume");Checks.Is(Soon(()=>!bar.island.Shown,4500),"and leaves by itself");Answered(h);w1.Close();windows.Remove("T3 Code (Beta)");
+  me.Refresh();cpu=me.TotalProcessorTime;Agents.Heard+=ear;Agents.Stop();heard.Clear();add(a1,ask("t3-code")+end("t3-code"));Wait(3000);Checks.Is(heard.Count==0&&!Agents.Running,"switched off, it reads nothing");
+  bar.retired=true;bar.Close();Directory.Delete(home,true);
+ }
+ static DragEventArgs Dragged(RoutedEvent what,UIElement over,params string[] files){
+  var data=new DataObject();var list=new System.Collections.Specialized.StringCollection();list.AddRange(files);data.SetFileDropList(list);
+  var e=(DragEventArgs)typeof(DragEventArgs).GetConstructors(System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)[0].Invoke(new object[]{data,DragDropKeyStates.None,DragDropEffects.Copy|DragDropEffects.Move|DragDropEffects.Link,over,new Point(5,5)});
+  e.RoutedEvent=what==DragDrop.DropEvent?DragDrop.PreviewDropEvent:DragDrop.PreviewDragOverEvent;over.RaiseEvent(e);e.RoutedEvent=what;over.RaiseEvent(e);return e;}
+ public static void ShelfChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Bin=true;pins=Profile.LoadPins();
+  string home=Paths.Data+"files";if(Directory.Exists(home))Directory.Delete(home,true);Directory.CreateDirectory(home+@"\one");Directory.CreateDirectory(home+@"\two\папка");
+  var made=new List<string>();foreach(string n in new[]{@"one\Отчёт за декабрь.txt",@"two\данные.csv",@"two\заметка.md"}){File.WriteAllText(home+"\\"+n,n);made.Add(home+"\\"+n);}
+  string picture=home+@"\one\закат.png";{var d=new System.Windows.Media.DrawingVisual();using(var c=d.RenderOpen())c.DrawRectangle(Fade("#FF8A4C","#5B3FA8"),null,new Rect(0,0,300,200));var r=new RenderTargetBitmap(300,200,96,96,System.Windows.Media.PixelFormats.Pbgra32);r.Render(d);var e=new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(r));using(var s=File.Create(picture))e.Save(s);}made.Add(picture);made.Add(home+@"\two\папка");
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);int count=bar.items.Count;Checks.Is(!bar.items.Contains(ShelfTile),"an empty shelf is not seen");
+  var over=Dragged(DragDrop.DragOverEvent,bar,made[0]);Wait(300);int at=bar.items.IndexOf(ShelfTile);Checks.Is(at==bar.items.Count-2&&IsBin(bar.items.Last())&&over.Effects==DragDropEffects.Copy,"it comes while a file is held over the dock, before the bin");
+  Checks.Is(Soon(()=>!bar.items.Contains(ShelfTile),2500),"and goes when the file is taken elsewhere");
+  Dragged(DragDrop.DragOverEvent,bar,made[0]);Wait(200);var tile=bar.buttons[bar.items.IndexOf(ShelfTile)];var drop=Dragged(DragDrop.DropEvent,tile,made[0],made[1]);Wait(200);
+  Checks.Is(Shelf.Now.SequenceEqual(made.Take(2))&&drop.Effects==DragDropEffects.Copy,"two files are put on it, their program hears of a copy and deletes nothing");
+  drop=Dragged(DragDrop.DropEvent,bar,made[2],made[3],made[0],home+@"\нет.txt");Wait(200);Checks.Is(Shelf.Now.SequenceEqual(made.Take(4))&&drop.Effects==DragDropEffects.Copy,"files dropped beside the icons come here too, none twice, none that is not there");
+  Shelf.Add(new[]{made[4]});Wait(1300);Checks.Is(bar.items.Contains(ShelfTile)&&bar.items.Count==count+1&&File.ReadAllLines(Paths.Data+"shelf.txt").SequenceEqual(made)&&made.All(Shelf.There),"it stays while something is on it, the files are where they were");
+  int pinned=pins.Count;string app=home+@"\one\app.exe";File.Copy(Environment.GetFolderPath(Environment.SpecialFolder.System)+@"\where.exe",app);Dragged(DragDrop.DropEvent,bar,app);Wait(200);Checks.Is(pins.Count==pinned+1&&Shelf.Now.Count==5,"a program is pinned as before");pins.RemoveAt(pins.Count-1);Save();Wait(100);
+  tile=bar.buttons[bar.items.IndexOf(ShelfTile)];
+
+  var parcel=Parcel(made);var read=new DataObject(parcel);var got=(string[])read.GetData(DataFormats.FileDrop);Checks.Is(got!=null&&got.OrderBy(x=>x).SequenceEqual(made.OrderBy(x=>x))&&read.GetDataPresent("Shell IDList Array"),"everything travels as one parcel, as from Explorer, from different folders: "+(got==null?0:got.Length));
+  bar.SelectTask(ShelfTile,tile);var body=(FrameworkElement)bar.folder.Child;body.Opacity=0;Wait(300);Checks.Is(bar.folder!=null&&bar.folder.IsOpen&&bar.shelfWatch!=null,"a click opens the panel");
+  Checks.Is(Soon(()=>made.All(f=>Shelf.Pictures.ContainsKey(f)&&Shelf.Pictures[f]!=null),8000)&&Shelf.Pictures[picture].PixelWidth>Shelf.Pictures[picture].PixelHeight*1.3,"every file has a picture, a photo shows itself");
+  Shelf.Remove(new[]{made[1]});Wait(100);Checks.Is(bar.folder!=null&&Shelf.Now.Count==4,"one can be taken off, the panel stays open");bar.SelectTask(ShelfTile,tile);Wait(400);Checks.Is(bar.folder==null&&bar.shelfWatch==null,"a second click closes it");
+  for(int theme=0;theme<2;theme++){opt.Theme=theme;Save(bar.ShelfSheet(),"shelf"+theme+".png");bar.LeaveShelf();}
+  foreach(int look in new[]{0,1,2})for(int theme=0;theme<2;theme++){opt.Theme=theme;opt.Tiles=look;var row=new System.Windows.Controls.StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,Background=Paint(theme==1?"#E6EAF4":"#2A2C38")};foreach(var p in new[]{pins[0],ShelfTile,BinTile}){var one=Tile(p,64);one.Margin=new Thickness(8);row.Children.Add(one);}var kept=Shelf.Now.ToList();Save(row,"shelf-tile"+look+theme+".png");if(look==2){Shelf.Now.Clear();var empty=Tile(ShelfTile,64);Shelf.Now.AddRange(kept);Save(empty,"shelf-empty"+theme+".png");}}opt.Theme=0;opt.Tiles=0;
+  File.Delete(made[0]);Shelf.Clean();Checks.Is(Soon(()=>Shelf.Now.Count==3,2000),"a file that has gone leaves the shelf");Shelf.Now.Add(@"Q:\на флешке.txt");Shelf.Clean();Wait(500);Checks.Is(Shelf.Now.Count==4,"a file of an unplugged disk waits");
+  Shelf.Leaving=true;Checks.Is(!Accepts(ShelfTile,new[]{made[2]})&&Dragged(DragDrop.DropEvent,bar,made[2]).Effects==DragDropEffects.None,"what leaves the shelf does not fall back on it");Shelf.Leaving=false;
+  Shelf.Remove(Shelf.Now.ToList());Wait(400);Checks.Is(!bar.items.Contains(ShelfTile)&&!File.Exists(Paths.Data+"shelf.txt")&&made.Skip(1).All(Shelf.There),"cleared, it goes away and the files stay");
+  opt.Shelf=false;over=Dragged(DragDrop.DragOverEvent,bar,made[2]);Wait(200);Dragged(DragDrop.DropEvent,bar,made[2]);Wait(200);Checks.Is(!bar.items.Contains(ShelfTile)&&Shelf.Now.Count==0,"switched off, it never comes");
+  bar.retired=true;bar.Close();Directory.Delete(home,true);
  }
  public static void ExtraChecks(){
   new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;pins=Profile.LoadPins();
@@ -552,7 +651,7 @@ partial class Luna{
   bar.Say("a",new System.Windows.Controls.Border(),"a",null,-1);Wait(100);bar.Say("b",new System.Windows.Controls.Border(),"b",null,.5);Wait(1700);Checks.Is(isle.Key=="a"&&isle.Beside=="","when the newer one ends, the older one returns");isle.Leave();Wait(260);Media.Now=new Media.State();bar.status.MediaChanged();
 
   // Right block: new symbols find their places in an old order
-  opt.Block="tray,lang,net,sound,bell,clock,gear";Checks.Is(String.Join(",",Status.Order())=="tray,usb,lang,net,snip,sound,bell,clock,gear,desk","new symbols take their places in the order of 3.4");opt.Block="gear,clock,sound";Checks.Is(Status.Order().Count==10&&Status.Order().IndexOf("gear")<Status.Order().IndexOf("clock"),"an order made by hand is kept");opt.Block=new Options().Block;
+  opt.Block="tray,lang,net,sound,bell,clock,gear";Checks.Is(String.Join(",",Status.Order())=="tray,usb,lang,net,snip,mic,sound,bell,clock,gear,desk","new symbols take their places in the order of 3.4");opt.Block="gear,clock,sound";Checks.Is(Status.Order().Count==11&&Status.Order().IndexOf("gear")<Status.Order().IndexOf("clock"),"an order made by hand is kept");opt.Block=new Options().Block;
   bar.Place();Wait(350);double used=bar.status.Used;Usb.Set(new List<Usb.Drive>());Usb.Set(new List<Usb.Drive>{new Usb.Drive{Letter="X:",Label="Работа"}});Wait(120);Checks.Is(bar.status.Used==used+40&&Usb.Name(Usb.Now[0])=="Работа (X:)","a drive brings its symbol");Usb.Set(new List<Usb.Drive>());Wait(120);Checks.Is(bar.status.Used==used,"and takes it away");
 
   // Recent programs

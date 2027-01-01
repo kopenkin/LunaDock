@@ -15,13 +15,13 @@ partial class Luna{
  [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
  [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
  [DllImport("user32.dll")]static extern short GetKeyState(int key);
- const int KeySnip=11,KeyAll=12,KeyBack=13;static readonly HashSet<int> taken=new HashSet<int>();static string keysNow="";
+ const int KeySnip=11,KeyAll=12,KeyBack=13,KeyMic=14;static readonly HashSet<int> taken=new HashSet<int>();static string keysNow="";
  // Only free combinations are used. A key of another program stays with that program.
  static void ApplyKeys(){
-  if(shellEars==null)return;string want=opt.SnipKey+"|"+opt.SwitchKey;if(want==keysNow)return;keysNow=want;taken.Clear();foreach(int id in new[]{KeySnip,KeyAll,KeyBack})UnregisterHotKey(shellEars.Handle,id);
+  if(shellEars==null)return;string want=opt.SnipKey+"|"+opt.SwitchKey+"|"+opt.MicKey;if(want==keysNow)return;keysNow=want;taken.Clear();foreach(int id in new[]{KeySnip,KeyAll,KeyBack,KeyMic})UnregisterHotKey(shellEars.Handle,id);
   Action<int,uint,uint> ask=(id,mods,key)=>{if(!RegisterHotKey(shellEars.Handle,id,mods|0x4000,key)){taken.Add(id);Log.Write("key "+id+" belongs to another program");}};
-  if(opt.SnipKey)ask(KeySnip,3,0x53);if(opt.SwitchKey){ask(KeyAll,1,0xC0);ask(KeyBack,5,0xC0);}}
- static void Hot(int id){if(id==KeySnip)Snip.Start(Snip.Area);else if(id==KeyAll)AllWindows(true,1);else if(id==KeyBack)AllWindows(true,-1);}
+  if(opt.SnipKey)ask(KeySnip,3,0x53);if(opt.MicKey)ask(KeyMic,3,0x58);if(opt.SwitchKey){ask(KeyAll,1,0xC0);ask(KeyBack,5,0xC0);}}
+ static void Hot(int id){if(id==KeySnip)Snip.Start(Snip.Area);else if(id==KeyMic)SwitchMic();else if(id==KeyAll)AllWindows(true,1);else if(id==KeyBack)AllWindows(true,-1);}
 
  // ---- programs that were closed a moment ago, as in the Dock of macOS
  static class Recents{

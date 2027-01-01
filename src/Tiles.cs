@@ -82,7 +82,7 @@ partial class Luna {
  var art=new Canvas{Width=100,Height=100};
  if(plain)pad=own!=null?2:Math.Max(1,pad-8);
  if(!plain){var tile=Box(23,!phone?TileFade():night?Faces.Night:p==StartTile?Fade("#38BDFF","#0A6CF0"):IsBin(p)?Fade("#9AA2B6","#5D6579"):Faces.Day);tile.Width=tile.Height=100;At(art,tile,0,0);}
- if(phone&&(own!=null||p!=StartTile&&!IsBin(p)&&!folder&&Art(p)!=null)){
+ if(phone&&(own!=null||p!=StartTile&&!IsBin(p)&&!IsShelf(p)&&!folder&&Art(p)!=null)){
  var img=new Image{Source=Faces.Of(own??Art(p)),Width=100,Height=100};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,0,0);
  }else if(own!=null){
  var img=new Image{Source=own,Width=100-2*pad,Height=100-2*pad,Stretch=Stretch.Uniform};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,pad,pad);
@@ -91,6 +91,8 @@ partial class Luna {
  At(art,Shape("M19,19 H47 V47 H19 Z M53,19 H81 V47 H53 Z M19,53 H47 V81 H19 Z M53,53 H81 V81 H53 Z",panes),0,0);
  }else if(IsBin(p)){
  DrawBin(art);
+ }else if(IsShelf(p)){
+ Shelf.Draw(art);
  }else if(IsGroup(p)){
  DrawGroup(art,p);
  }else if(folder){
@@ -111,7 +113,7 @@ partial class Luna {
  var initial=Label(p[0].Length>0?p[0].Substring(0,1).ToUpper():"•",52,light&&!night?"#333960":"#FFFFFF",true);initial.Width=100;initial.TextAlignment=TextAlignment.Center;At(art,initial,0,12);}
  }
  // Without a plate the drawn pictures fill its place.
- if(plain&&own==null&&(p==StartTile||IsBin(p)||folder))art.RenderTransform=new ScaleTransform(p==StartTile?1.32:1.16,p==StartTile?1.32:1.16,50,50);
+ if(plain&&own==null&&(p==StartTile||IsBin(p)||IsShelf(p)||folder))art.RenderTransform=new ScaleTransform(p==StartTile?1.32:1.16,p==StartTile?1.32:1.16,50,50);
  if(!plain){var line=Box(23,null);line.Width=line.Height=100;line.BorderBrush=phone?(Brush)Paint(night?"#30FFFFFF":"#1E000000"):day?Fade("#FFFFFF","#400C1D40"):Fade("#92FFFFFF","#29FFFFFF");line.BorderThickness=new Thickness(phone?1.1:1.7);At(art,line,0,0);
  art.Clip=new RectangleGeometry(new Rect(0,0,100,100),23,23);}
  UIElement body=art;ScaleTransform press=null;

@@ -37,13 +37,13 @@ partial class Luna {
    return text;}
  }
  partial class Status : Window {
-  static readonly Dictionary<string,double> widths=new Dictionary<string,double>{{"tray",39},{"lang",41},{"net",40},{"sound",40},{"bell",40},{"clock",83},{"gear",39},{"snip",40},{"usb",40},{"desk",18}};
-  static readonly string[] usual={"tray","usb","lang","net","snip","sound","bell","clock","gear","desk"};
+  static readonly Dictionary<string,double> widths=new Dictionary<string,double>{{"tray",39},{"lang",41},{"net",40},{"sound",40},{"bell",40},{"clock",83},{"gear",39},{"snip",40},{"mic",40},{"usb",40},{"desk",18}};
+  static readonly string[] usual={"tray","usb","lang","net","snip","mic","sound","bell","clock","gear","desk"};
   // Order chosen by the user. Unknown names are dropped, missing ones come back at the end.
   public static List<string> Order(){var l=(opt.Block??"").Split(',').Where(widths.ContainsKey).Distinct().ToList();
    // A symbol that is new in this version takes its usual place among the others.
    for(int i=0;i<usual.Length;i++)if(!l.Contains(usual[i])){int at=-1;for(int j=i+1;j<usual.Length&&at<0;j++)at=l.IndexOf(usual[j]);if(at<0)l.Add(usual[i]);else l.Insert(at,usual[i]);}return l;}
-  public static bool Visible(string id){return (id!="bell"||opt.Bell)&&(id!="usb"||Usb.Now.Count>0)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
+  public static bool Visible(string id){return (id!="bell"||opt.Bell)&&(id!="usb"||Usb.Now.Count>0)&&(id!="mic"||Sound.MicHere)&&!(opt.BlockHidden??"").Split(',').Contains(id);}
   static double width{get{return 44+Order().Where(Visible).Sum(k=>widths[k]);}}
   public static double Reserve{get{return width+32+(opt.Media&&Media.Now.Visible?mediaWidth:0);}}
   bool away=true;int turns;public double Shift=80;public bool Away{get{return away;}}
@@ -83,12 +83,12 @@ partial class Luna {
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
    if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;
    // The contents are rebuilt only when their appearance changes.
-   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
+   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+Sound.MicHere+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
    Image old=null;try{if(Moves&&IsVisible&&!away&&Content!=null)old=Photo((FrameworkElement)Content,host.scale);}catch{}
    plate=Plate(h);plate.Width=aim=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
    if(Snowing){snow=SnowCap(5,Used);snow.Height=17;snow.VerticalAlignment=VerticalAlignment.Top;snow.HorizontalAlignment=HorizontalAlignment.Right;double round=h*opt.Round/200.0*.6;snow.Margin=new Thickness(0,2,8+round,0);snow.Width=Math.Max(10,Used-2*round);holder.Children.Add(snow);}
-   var parts=new Dictionary<string,UIElement>();lang=null;net=null;time=null;date=null;mark=null;bellMark=null;volume=null;
+   var parts=new Dictionary<string,UIElement>();lang=null;net=null;time=null;date=null;mark=null;bellMark=null;volume=null;mic=null;
    var row=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,15.5,0)};plate.Child=row;
    var arrow=ControlBox(Glyph("\uE70E"),39,"Скрытые значки Windows",delegate{});
    bool hadTray=false;
@@ -102,7 +102,7 @@ partial class Luna {
    ((Border)parts["lang"]).MouseRightButtonUp+=(o,e)=>{e.Handled=true;host.LanguageMenu();};
    net=Glyph("\uE839");if(opt.NetSpeed){net=Label("",9.5,ink,true);net.TextAlignment=TextAlignment.Right;net.LineHeight=12;net.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;}
    parts["net"]=ControlBox(net,40,"Сеть и Интернет",()=>Open("ms-settings:network-status"));
-   if(Visible("sound"))parts["sound"]=VolumeButton();if(Visible("bell"))parts["bell"]=BellButton();
+   if(Visible("mic"))parts["mic"]=MicButton();if(Visible("sound"))parts["sound"]=VolumeButton();if(Visible("bell"))parts["bell"]=BellButton();
    var divider=Box(1,Paint(light?"#45000000":"#50FFFFFF"));divider.Width=1;divider.Height=28;divider.Margin=new Thickness(6,0,6,0);
    var clock=new StackPanel();
    time=Label("",22,ink,true);date=Label("",11.5,secondary,true);

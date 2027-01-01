@@ -90,7 +90,7 @@ partial class Luna{
   [PreserveSig]int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)]string id,int role);
  }
 
- static class Sound{
+ static partial class Sound{
   public sealed class Device{public string Id,Name;public bool Current;}
   public sealed class App{public string Key,Name,Image;public float Volume;public bool Mute;}
   public sealed class State{
@@ -107,7 +107,7 @@ partial class Luna{
    public void OnDeviceStateChanged(string id,int state){Ask(true);}
    public void OnDeviceAdded(string id){Ask(true);}
    public void OnDeviceRemoved(string id){Ask(true);}
-   public void OnDefaultDeviceChanged(int flow,int role,string id){if(flow==0)Ask(true);}
+   public void OnDefaultDeviceChanged(int flow,int role,string id){Ask(true);}
    public void OnPropertyValueChanged(string id,PropertyKey key){}
   }
   static readonly BlockingCollection<Action> work=new BlockingCollection<Action>();
@@ -129,7 +129,7 @@ partial class Luna{
     catch(Exception ex){
      // The service may have restarted or the device is gone. The next request connects again.
      if(++failures<=3)Log.Write("sound: "+ex.GetType().Name+" "+ex.HResult.ToString("X8"));
-     Close();devices=null;Publish(new State());
+     Close();ForgetMics();devices=null;Publish(new State());
     }
    }
   }
@@ -156,8 +156,9 @@ partial class Luna{
   static void Refresh(){
    Interlocked.Exchange(ref asked,0);
    Connect();
+   bool list=Interlocked.Exchange(ref askedDevices,0)!=0;if(list||!micsKnown)ListMics();LookMics();
    var old=Now;var next=new State{Devices=old.Devices,Apps=old.Apps};
-   if(Interlocked.Exchange(ref askedDevices,0)!=0||next.Devices.Count==0||next.Devices.Any(d=>d.Current!=(d.Id==deviceId)))next.Devices=ListDevices();
+   if(list||next.Devices.Count==0||next.Devices.Any(d=>d.Current!=(d.Id==deviceId)))next.Devices=ListDevices();
    if(endpoint!=null){next.Available=true;next.Volume=endpoint.GetMasterVolumeLevelScalar();next.Mute=endpoint.GetMute();}
    // A change that is still waiting in the queue is newer than what the device reports.
    if(Volatile.Read(ref wantedSet)!=0)next.Volume=Volatile.Read(ref wanted);
