@@ -25,13 +25,13 @@ partial class Luna{
  static DateTime sampled;static bool dirty=true;static int samples;
  static readonly List<IntPtr> hooks=new List<IntPtr>();
  static readonly MinNotice changed=WindowChanged;
- static DispatcherTimer settle;
+ static DispatcherTimer settle;static IntPtr inFront;
 
  static void Listen(){
   settle=new DispatcherTimer(DispatcherPriority.Normal);settle.Tick+=delegate{settle.Stop();if(!bars.Any(b=>b.Busy))Pump();};
   foreach(var range in new[]{new uint[]{3,3},new uint[]{0x16,0x17},new uint[]{0x8001,0x8003},new uint[]{0x800C,0x800C},new uint[]{0x8017,0x8018}})
    hooks.Add(SetWinEventHook(range[0],range[1],IntPtr.Zero,changed,0,0,2));
-  WatchNetwork();shellEars=new ShellEars();ApplyKeys();Usb.Look();
+  inFront=GetForegroundWindow();WatchNetwork();shellEars=new ShellEars();ApplyKeys();Usb.Look();
   if(hooks.Contains(IntPtr.Zero))Log.Write("some window notifications are not available");
  }
  static void Unlisten(){foreach(var h in hooks)if(h!=IntPtr.Zero)UnhookWinEvent(h);hooks.Clear();if(shellEars!=null){shellEars.Stop();shellEars=null;}}
@@ -39,7 +39,8 @@ partial class Luna{
   if(h==IntPtr.Zero||id!=0||child!=0)return;
   bool known=tracked.Contains(h);
   if((code==0x8002||code==0x8018)&&!known)ToastShown(h);
-  if(code==3){Answered(h);foreach(var b in bars){if(b.status!=null)b.status.Dismiss();if(!b.menu)b.CloseFolder();}}
+  // A click on the dock takes the focus from the window in front for a moment. Its return is not a change of window.
+  if(code==3){Answered(h);if(h!=IntPtr.Zero&&h!=inFront){inFront=h;foreach(var b in bars){if(b.status!=null)b.status.Dismiss();if(!b.menu)b.CloseFolder();}}}
   switch(code){
    case 3:case 0x16:case 0x17:break;
    case 0x8001:case 0x8003:case 0x8017:if(!known)return;break;
