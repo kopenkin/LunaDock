@@ -82,20 +82,22 @@ partial class Luna{
    if(lists.Length==0)return null;IFileArray array;Marshal.ThrowExceptionForHR(SHCreateShellItemArrayFromIDLists((uint)lists.Length,lists,out array));
    var handler=new Guid("B8C0BD9F-ED24-455C-83E6-D5390C4FE8C4");var iid=typeof(System.Runtime.InteropServices.ComTypes.IDataObject).GUID;return (System.Runtime.InteropServices.ComTypes.IDataObject)array.BindToHandler(IntPtr.Zero,ref handler,ref iid);
   }finally{foreach(var p in lists)ILFree(p);}}
- void Carry(List<string> wanted){
-  if(Shelf.Leaving)return;var files=wanted.Where(Shelf.There).ToList();if(files.Count==0){Shelf.Clean();return;}
-  int result=0;Shelf.Leaving=true;
+ static bool carrying;
+ void Carry(List<string> wanted,bool shelf=true){
+  if(Shelf.Leaving||carrying)return;var files=wanted.Where(Shelf.There).ToList();if(files.Count==0){Shelf.Clean();return;}
+  int result=0;Shelf.Leaving=shelf;carrying=true;
   try{var parcel=Parcel(files);if(parcel==null)return;CloseFolder();ClosePeek();SHDoDragDrop(new System.Windows.Interop.WindowInteropHelper(this).Handle,parcel,IntPtr.Zero,7,out result);}
-  catch(Exception ex){Log.Write("files not taken from the shelf: "+ex.GetType().Name);}finally{Shelf.Leaving=false;}
+  catch(Exception ex){Log.Write("files not taken from the shelf: "+ex.GetType().Name);}finally{Shelf.Leaving=false;carrying=false;}
+  if(!shelf)return;
   if(result!=0){Shelf.Remove(files);return;}
   // Explorer moves files by itself and reports nothing. What is no longer in its place has arrived.
   int looks=0;var later=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1.5)};later.Tick+=delegate{Shelf.Clean();if(++looks>=4)later.Stop();else later.Interval=TimeSpan.FromSeconds(looks*4);};later.Start();}
  // A pull by more than a few points begins the journey, anything less is a click.
- void Pullable(FrameworkElement e,Func<List<string>> files,Action click){
+ void Pullable(FrameworkElement e,Func<List<string>> files,Action click,bool shelf=true){
   Point from=new Point();bool held=false;
   e.MouseLeftButtonDown+=(o,a)=>{held=true;from=a.GetPosition(e);a.Handled=true;};
-  e.MouseMove+=(o,a)=>{if(!held)return;if(a.LeftButton!=MouseButtonState.Pressed){held=false;return;}if((a.GetPosition(e)-from).Length<6)return;held=false;Carry(files());};
-  e.MouseLeave+=(o,a)=>{if(held&&a.LeftButton==MouseButtonState.Pressed){held=false;Carry(files());}};
+  e.MouseMove+=(o,a)=>{if(!held)return;if(a.LeftButton!=MouseButtonState.Pressed){held=false;return;}if((a.GetPosition(e)-from).Length<6)return;held=false;Carry(files(),shelf);};
+  e.MouseLeave+=(o,a)=>{if(held&&a.LeftButton==MouseButtonState.Pressed){held=false;Carry(files(),shelf);}};
   e.MouseLeftButtonUp+=(o,a)=>{a.Handled=true;if(held&&click!=null)click();held=false;};}
 
  // ---- the panel
@@ -120,14 +122,20 @@ partial class Luna{
   draw();shelfWatch=draw;Shelf.Changed+=draw;return box;}
  Border ShelfCell(string path,double width,string ink,string soft,out Image picture){
   string file=path,name=Path.GetFileName(path.TrimEnd('\\'));if(name.Length==0)name=path;
+  return FileCell(file,name,width,ink,soft,out picture,()=>Shelf.Remove(new[]{file}),()=>{CloseFolder();Run(file);},()=>{
+   NewMenu();AddHeading(name);Add("Открыть",()=>{CloseFolder();Run(file);},"\uE8A7");Add("Показать в папке",()=>{CloseFolder();Run("explorer.exe","/select,\""+file+"\"");},"\uE838");Add("Убрать с полки",()=>Shelf.Remove(new[]{file}),"\uE77A");popup.IsOpen=true;},true);}
+ // A file with its picture and name. It can be clicked, pulled out and, where it makes sense, taken off.
+ Border FileCell(string path,string title,double width,string ink,string soft,out Image picture,Action remove,Action click,Action menuFor,bool shelf){
+  string file=path,name=title;
   var cell=Box(13,Brushes.Transparent);cell.Width=width;cell.Height=100;cell.Cursor=Cursors.Hand;cell.ToolTip=file;AutomationProperties.SetName(cell,name);
   var layers=new Grid();cell.Child=layers;var stack=new StackPanel{Margin=new Thickness(5,8,5,0)};layers.Children.Add(stack);
   picture=new Image{Width=50,Height=50,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly};RenderOptions.SetBitmapScalingMode(picture,BitmapScalingMode.HighQuality);stack.Children.Add(picture);
   var text=Label(name,11.5,ink);text.TextAlignment=TextAlignment.Center;text.TextWrapping=TextWrapping.Wrap;text.TextTrimming=TextTrimming.CharacterEllipsis;text.MaxHeight=31;text.Margin=new Thickness(0,6,0,0);stack.Children.Add(text);
-  var cross=Box(10,Paint(opt.Theme==1?"#E3E8F3":"#4A4C5C"));cross.Width=cross.Height=20;cross.HorizontalAlignment=HorizontalAlignment.Right;cross.VerticalAlignment=VerticalAlignment.Top;cross.Margin=new Thickness(0,4,6,0);cross.Opacity=0;cross.ToolTip="Убрать с полки";var x=Symbol("\uE711",9,ink);x.VerticalAlignment=VerticalAlignment.Center;cross.Child=x;layers.Children.Add(cross);
-  cross.MouseLeftButtonDown+=(o,e)=>{e.Handled=true;};cross.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;Shelf.Remove(new[]{file});};
-  cell.MouseEnter+=delegate{cell.Background=Paint(soft);cross.Opacity=1;};cell.MouseLeave+=delegate{cell.Background=Brushes.Transparent;cross.Opacity=0;};
-  Pullable(cell,()=>new List<string>{file},()=>{CloseFolder();Run(file);});
-  cell.MouseRightButtonUp+=(o,e)=>{e.Handled=true;NewMenu();AddHeading(name);Add("Открыть",()=>{CloseFolder();Run(file);},"\uE8A7");Add("Показать в папке",()=>{CloseFolder();Run("explorer.exe","/select,\""+file+"\"");},"\uE838");Add("Убрать с полки",()=>Shelf.Remove(new[]{file}),"\uE77A");popup.IsOpen=true;};
+  Border cross=null;if(remove!=null){
+   cross=Box(10,Paint(opt.Theme==1?"#E3E8F3":"#4A4C5C"));cross.Width=cross.Height=20;cross.HorizontalAlignment=HorizontalAlignment.Right;cross.VerticalAlignment=VerticalAlignment.Top;cross.Margin=new Thickness(0,4,6,0);cross.Opacity=0;cross.ToolTip="Убрать с полки";var x=Symbol("\uE711",9,ink);x.VerticalAlignment=VerticalAlignment.Center;cross.Child=x;layers.Children.Add(cross);
+   cross.MouseLeftButtonDown+=(o,e)=>{e.Handled=true;};cross.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;remove();};}
+  cell.MouseEnter+=delegate{cell.Background=Paint(soft);if(cross!=null)cross.Opacity=1;};cell.MouseLeave+=delegate{cell.Background=Brushes.Transparent;if(cross!=null)cross.Opacity=0;};
+  Pullable(cell,()=>new List<string>{file},click,shelf);
+  cell.MouseRightButtonUp+=(o,e)=>{e.Handled=true;menuFor();};
   return cell;}
 }

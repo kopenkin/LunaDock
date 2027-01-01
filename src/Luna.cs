@@ -44,6 +44,7 @@ partial class Luna:Window{
   bars=next;
   foreach(var b in old){b.retired=true;b.Close();}
   foreach(var b in bars){if(!b.IsVisible&&!b.parked)b.Show();b.Place();Image photo;if(photos.TryGetValue(b,out photo))b.After(photo);}
+  Desk.Place();
  }
  static void Save(){
   try{Profile.SavePins(pins);}catch(Exception ex){Log.Write("pins not saved: "+ex.Message);MessageBox.Show("Не удалось сохранить список приложений.\n"+ex.Message,"Luna Dock");}
@@ -73,7 +74,7 @@ partial class Luna:Window{
     if(proof){Proof();return;}
     Log.Write("start "+typeof(Luna).Assembly.GetName().Version+", pins="+pins.Count);
     pulse=new Pulse(own,true);
-    Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();TellDevice();};Sound.MicChanged+=delegate{foreach(var b in bars)if(b.status!=null){b.Place();b.status.MicLook();}};Sound.Start();Agents.Heard+=TellAgent;FollowAgents();
+    Guard();Listen();Sound.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.SoundChanged();TellDevice();};Sound.MicChanged+=delegate{foreach(var b in bars)if(b.status!=null){b.Place();b.status.MicLook();}};Sound.Start();Agents.Heard+=TellAgent;FollowAgents();Arrivals.Came+=TellArrived;FollowArrivals();
     Media.Changed+=delegate{foreach(var b in bars)if(b.status!=null&&b.status.MediaChanged())b.Place();TellTrack();if(opt.Accent==2){lookChecked=default(DateTime);WatchLook();}};Media.Start();
     Notices.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.NoticesChanged();};if(opt.Bell)Notices.Start();
     Weather.Changed+=delegate{foreach(var b in bars)if(b.status!=null)b.status.WeatherChanged();};WatchBin();
@@ -85,12 +86,12 @@ partial class Luna:Window{
     slow.Tick+=delegate{Slow(request);};slow.Start();
     // The guard may hide the Windows taskbar only after both docks are on screen.
     app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate{
-     pulse.Ready=true;
+     pulse.Ready=true;FollowDesk();
      foreach(var b in bars)Log.Write(b.screen.DeviceName+" tiles="+b.items.Count+" glass="+(b.glass.Count(g=>g.enabled)+(b.statusGlass!=null&&b.statusGlass.enabled?1:0))+" clock="+(b.status!=null&&b.status.IsVisible));
     }));
     app.Run();
    }catch(Exception ex){Log.Write("stopped by an error: "+ex);Environment.ExitCode=Fallen;}
-   finally{Unlisten();StopMotion();Release();if(pulse!=null)pulse.Dispose();}
+   finally{Desk.Stop();Unlisten();StopMotion();Release();if(pulse!=null)pulse.Dispose();}
   }
  }
  static int beat;
@@ -107,7 +108,7 @@ partial class Luna:Window{
  static void Slow(EventWaitHandle request){
   pulse.Beat=++beat;
   if(Apps.Ready&&Apps.Dark!=Faces.Dark)Apps.Ask();
-  CheckGuard();WatchLanguage();WatchCaps();WatchLook();
+  CheckGuard();Desk.Check();WatchLanguage();WatchCaps();WatchLook();
   if(request.WaitOne(0))Settings();
   foreach(var b in bars)if(b.status!=null){b.status.Tick();if(b.status.MediaStale&&b.status.MediaChanged())b.Place();}
   // A drag whose end was never reported (the screen was locked, say) must not hold the dock forever.
@@ -379,7 +380,7 @@ partial class Luna:Window{
   menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};}
  void Menu(string[] p,string[] group=null){
   int k=p==null?-1:pins.IndexOf(p);NewMenu();
-  if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
+  if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add(opt.Stacks?"Вернуть значки рабочего стола":"Собрать рабочий стол в стопки",()=>SwitchDesk(!opt.Stacks),"\uE8F1");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
   else if(p==StartTile){SystemMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsBin(p)){BinMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsShelf(p)){AddHeading(p[0]);if(Shelf.Now.Count>0)Add("Очистить полку",()=>Shelf.Remove(Shelf.Now.ToList()),"\uE894");popup.Items.Add(new Separator());}

@@ -11,7 +11,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -28,6 +28,7 @@ class Checks{
    if(args[0]=="windows")Luna.WindowChecks();
    if(args[0]=="media")Luna.MediaChecks();
    if(args[0]=="agents")Luna.AgentChecks();
+   if(args[0]=="stacks")Luna.StackChecks();
    if(args[0]=="shelf")Luna.ShelfChecks();
    if(args[0]=="extras")Luna.ExtraChecks();
    if(args[0]=="apps")Luna.AppChecks();
@@ -122,8 +123,9 @@ class Checks{
   Is(Stays(()=>Shown,1500),"taskbar stays while the dock hangs");
   NtResumeProcess(dock.Handle);
   Is(Until(()=>Hidden,6000)>=0,"dock responds again: replacement continues");
+  File.WriteAllText(Paths.Data+"icons-state","off");File.WriteAllText(DeskIcons.Marker,"");
   dock.Kill();ms=Until(()=>Shown,4000);Is(ms>=0,"dock is killed: taskbar is back after "+ms+" ms");
-  guard.WaitForExit(4000);Is(guard.HasExited&&!File.Exists(state),"guard ends and clears the record");
+  guard.WaitForExit(4000);Is(File.ReadAllText(Paths.Data+"icons-state")=="on"&&!File.Exists(DeskIcons.Marker),"and so are the icons of the desktop");Is(guard.HasExited&&!File.Exists(state),"guard ends and clears the record");
   }
   if(part=="guard4"){
   string again=Paths.Data+"again",notes=Paths.Data+"restarts";File.Delete(again);File.Delete(notes);
@@ -407,6 +409,44 @@ partial class Luna{
   Save((FrameworkElement)bar.island.Content,"agent.png");Checks.Is(Span(TimeSpan.FromSeconds(20))=="меньше минуты"&&Span(TimeSpan.FromMinutes(4.2))=="4 мин"&&Span(TimeSpan.FromMinutes(75))=="1 ч 15 мин","the time is told in words");
   Wait(3600);Checks.Is(bar.island.Shown,"it stays longer than a turn of the volume");Checks.Is(Soon(()=>!bar.island.Shown,4500),"and leaves by itself");Answered(h);w1.Close();windows.Remove("T3 Code (Beta)");
   me.Refresh();cpu=me.TotalProcessorTime;Agents.Heard+=ear;Agents.Stop();heard.Clear();add(a1,ask("t3-code")+end("t3-code"));Wait(3000);Checks.Is(heard.Count==0&&!Agents.Running,"switched off, it reads nothing");
+  bar.retired=true;bar.Close();Directory.Delete(home,true);
+ }
+ public static void StackChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;pins=Profile.LoadPins();
+  string home=Paths.Data+"desk",own=home+@"\own",common=home+@"\common",state=Paths.Data+"icons-state";if(Directory.Exists(home))Directory.Delete(home,true);Directory.CreateDirectory(own+@"\Проект");Directory.CreateDirectory(own+@"\Архив 2025");Directory.CreateDirectory(common);File.Delete(state);File.Delete(DeskIcons.Marker);
+  Action<string,string,string> picture=(file,a,c)=>{var d=new System.Windows.Media.DrawingVisual();using(var x=d.RenderOpen())x.DrawRectangle(Fade(a,c),null,new Rect(0,0,320,200));var r=new RenderTargetBitmap(320,200,96,96,System.Windows.Media.PixelFormats.Pbgra32);r.Render(d);var e=new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(r));using(var s=File.Create(file))e.Save(s);};
+  picture(own+@"\закат.png","#FF8A4C","#5B3FA8");picture(own+@"\море.png","#4CC3FF","#0B3C78");picture(own+@"\лес.png","#8BE07A","#1D5A2B");foreach(string n in new[]{"Отчёт.pdf","Смета.xlsx","заметки.md"})File.WriteAllText(own+"\\"+n,n);File.WriteAllText(common+@"\Игра.lnk","");File.WriteAllText(own+@"\desktop.ini","");File.SetAttributes(own+@"\desktop.ini",FileAttributes.Hidden|FileAttributes.System);
+  Checks.Is(Desk.KindOf("a.JPG",false)=="Картинки"&&Desk.KindOf("a.docx",false)=="Документы"&&Desk.KindOf("a.zip",false)=="Архивы"&&Desk.KindOf("a.png",true)=="Папки"&&Desk.KindOf("a.qqq",false)=="Остальное"&&Desk.KindOf("без точки",false)=="Остальное","files are told apart by kind");
+  Func<string> list=()=>String.Join("|",Directory.GetFileSystemEntries(home,"*",SearchOption.AllDirectories).Select(f=>f+File.GetLastWriteTimeUtc(f).Ticks));string before=list();
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);
+  Desk.Home=new[]{own,common};Desk.Start();Checks.Is(Soon(()=>Desk.Seen!=null&&Desk.Seen.Cells.Count==4,3000)&&Desk.Seen.Files==9,"nine things make four piles, hidden files are not among them: "+(Desk.Seen==null?0:Desk.Seen.Files));
+  var names=Desk.Seen.Cells.Select(System.Windows.Automation.AutomationProperties.GetName).ToList();Checks.Is(names.SequenceEqual(new[]{"Папки, 2","Игра","Документы, 3","Картинки, 3"}),"a pile has a name and a number, a single file its own name: "+String.Join(" / ",names));
+  Checks.Is(Soon(()=>File.Exists(state)&&File.ReadAllText(state)=="off",2000)&&File.Exists(DeskIcons.Marker),"the icons of Windows step aside, and this is written down");
+  var h=new WindowInteropHelper(Desk.Seen).Handle;var above=new Window{Width=50,Height=50,Left=-4000,Top=-4000,ShowActivated=false,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual};above.Show();SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x13);bool under=false;for(var w=GetWindow(h,3);w!=IntPtr.Zero;w=GetWindow(w,3))under|=w==new WindowInteropHelper(above).Handle;above.Close();Checks.Is(under,"the piles stay under every other window");
+  var area=DockArea(Forms.Screen.PrimaryScreen);double right=(Desk.Seen.Left+Desk.Seen.Width)*bar.scale;Checks.Is(Math.Abs(right-(area.Right-10*bar.scale))<2&&Desk.Seen.Top*bar.scale>=area.Top,"they stand at the right edge");opt.StackSide=1;Desk.Place();Checks.Is(Math.Abs(Desk.Seen.Left*bar.scale-(area.Left+10*bar.scale))<2,"or at the left one");opt.StackSide=0;Desk.Place();
+  Checks.Is(Soon(()=>Desk.Now.SelectMany(p=>p.Things).All(t=>Desk.Picture(t)!=null||t.Name=="Игра"),8000),"their pictures are read");
+  var back=new System.Windows.Controls.Border{Background=Fade("#6B5BB8","#E79AA0"),Padding=new Thickness(20)};Desk.Seen.Draw();{var c=(FrameworkElement)Desk.Seen.Content;var v=new System.Windows.Shapes.Rectangle{Width=Desk.Seen.Width,Height=Desk.Seen.Height,Fill=new System.Windows.Media.VisualBrush(c)};back.Child=v;Save(back,"stacks.png");}
+  Desk.Seen.Toggle("Картинки",Desk.Seen.Cells[3]);Wait(300);var open=Desk.Seen.Opened;Checks.Is(open!=null&&open.IsOpen,"a click lays a pile out");var body=(FrameworkElement)open.Child;var corner=body.PointToScreen(new Point(0,0));Checks.Is(corner.X>=area.Left&&corner.X+body.ActualWidth*bar.scale<=Desk.Seen.Left*bar.scale+1&&corner.Y>=area.Top&&corner.Y+body.ActualHeight*bar.scale<=area.Bottom+1,"beside the pile, inside the screen");
+  picture(own+@"\новая.png","#FFFFFF","#888888");Checks.Is(Soon(()=>Desk.Seen.Files==10,3000)&&Desk.Seen.Opened!=null&&Desk.Now[3].Things[0].Name=="новая.png","a new file joins its pile, the newest first, the panel stays");
+  Func<DependencyObject,IEnumerable<System.Windows.Controls.Image>> images=null;images=e=>Enumerable.Range(0,System.Windows.Media.VisualTreeHelper.GetChildrenCount(e)).Select(i=>System.Windows.Media.VisualTreeHelper.GetChild(e,i)).SelectMany(c=>c is System.Windows.Controls.Image?new[]{(System.Windows.Controls.Image)c}:images(c));
+  Checks.Is(Soon(()=>{var l=images(Inner(open)).ToList();return l.Count==4&&l.All(i=>i.Source!=null);},5000),"every file in it has a picture, the new one too");
+  {var sheet=(FrameworkElement)Inner(open);sheet.Opacity=1;Wait(700);var v=new System.Windows.Shapes.Rectangle{Width=sheet.ActualWidth,Height=sheet.ActualHeight,Fill=new System.Windows.Media.VisualBrush(sheet)};Save(v,"stack-open.png");sheet.Opacity=0;}
+  foreach(string f in new[]{"новая","море","лес"})File.Delete(own+"\\"+f+".png");Checks.Is(Soon(()=>Desk.Seen.Files==7&&Desk.Seen.Opened==null,3000)&&System.Windows.Automation.AutomationProperties.GetName(Desk.Seen.Cells[3])=="закат.png","what is left of a pile of one is the file itself");
+  Desk.Seen.Toggle("Документы",Desk.Seen.Cells[2]);Wait(250);Desk.Seen.Toggle("Документы",Desk.Seen.Cells[2]);Wait(300);Checks.Is(Desk.Seen.Opened==null,"a second click closes the pile");
+  Directory.CreateDirectory(common+@"\x");for(int i=0;i<60;i++)File.WriteAllText(common+@"\f"+i+".k"+i,"");Checks.Is(Soon(()=>Desk.Seen.Files==68,4000)&&Desk.Seen.Cells.Count==5,"sixty files of unknown kinds are one pile");
+  Desk.Stop();Checks.Is(Desk.Seen==null&&File.ReadAllText(state)=="on"&&!File.Exists(DeskIcons.Marker),"switched off, the icons are back");
+  File.WriteAllText(state,"off");Desk.Start();Soon(()=>Desk.Seen!=null,2000);Wait(300);Desk.Stop();Checks.Is(File.ReadAllText(state)=="off","icons the user has hidden himself stay hidden");
+  var after=list().Split('|');Checks.Is(before.Split('|').Where(x=>!x.Contains("море")&&!x.Contains("лес")&&!Directory.Exists(x.Substring(0,x.Length-18))).All(after.Contains),"no file was moved or changed");
+
+  // ---- downloads
+  string load=home+@"\load";Directory.CreateDirectory(load);var came=new List<List<string>>();Action<List<string>> ear=l=>came.Add(l);Arrivals.Came+=ear;Arrivals.Home=load;Arrivals.Start();
+  File.WriteAllText(load+@"\b1.tmp","");File.Move(load+@"\b1.tmp",load+@"\Unconfirmed 1.crdownload");File.WriteAllText(load+@"\копия.txt","");File.Move(load+@"\копия.txt",load+@"\копия 2.txt");Wait(1100);Checks.Is(came.Count==0,"an unfinished download and ordinary copies are not news");
+  File.Move(load+@"\Unconfirmed 1.crdownload",load+@"\Отчёт за год.pdf");Checks.Is(Soon(()=>came.Count==1,2500)&&came[0].Single().EndsWith("Отчёт за год.pdf"),"a finished one is");
+  came.Clear();foreach(string n in new[]{"a.zip","b.zip"}){File.WriteAllText(load+"\\"+n+".part","");File.Move(load+"\\"+n+".part",load+"\\"+n);}Checks.Is(Soon(()=>came.Count==1,2500)&&came[0].Count==2,"two that end together are one piece of news");
+  Checks.Is(Arrivals.Risky("a.EXE")&&Arrivals.Risky("a.js")&&Arrivals.Risky("a.iso")&&!Arrivals.Risky("a.pdf")&&!Arrivals.Risky("a.zip"),"a downloaded program is never started by the click");
+  Arrivals.Came-=ear;opt.Island=opt.Arrivals=true;bar.retired=true;bar.Close();bars.Clear();bar=new Luna(Forms.Screen.FromPoint(Forms.Cursor.Position));bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(250);
+  TellArrived(new List<string>{load+@"\Отчёт за год.pdf"});Checks.Is(Soon(()=>bar.island!=null&&bar.island.Shown,4000)&&bar.island.Text=="Файл скачан"&&bar.island.Key=="arrived","the capsule says so");Wait(400);Save((FrameworkElement)bar.island.Content,"arrived.png");Wait(3300);Checks.Is(bar.island.Shown,"long enough to take the file");
+  came.Clear();Arrivals.Came+=ear;Arrivals.Stop();File.WriteAllText(load+@"\c.part","");File.Move(load+@"\c.part",load+@"\c.txt");Wait(1100);Checks.Is(came.Count==0,"switched off, it is silent");
   bar.retired=true;bar.Close();Directory.Delete(home,true);
  }
  static DragEventArgs Dragged(RoutedEvent what,UIElement over,params string[] files){

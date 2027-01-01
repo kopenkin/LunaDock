@@ -142,7 +142,8 @@ partial class Luna{
    for(int k=0;k<w;k++)if(alpha(k,0)==0||alpha(k,h-1)==0)return false;for(int k=0;k<h;k++)if(alpha(0,k)==0||alpha(w-1,k)==0)return false;
    for(int k=3;k<w-3;k++)if(alpha(k,3)!=0||alpha(k,h-4)!=0)return false;for(int k=3;k<h-3;k++)if(alpha(3,k)!=0||alpha(w-4,k)!=0)return false;return true;}
   // The picture of a file: what is in it, or the icon of its kind.
-  public static BitmapSource Thumb(string path,int size){bool framed;return Picture(path,size,out framed,0);}
+  // A file that is only in the cloud shows its icon: a look inside would fetch all of it.
+  public static BitmapSource Thumb(string path,int size){bool framed,away=false;try{away=((int)System.IO.File.GetAttributes(path)&0x441000)!=0;}catch{}return Picture(path,size,out framed,away?4:0);}
   static BitmapSource Picture(string path,int size,out bool framed,int kind=5){
    framed=false;
    var iid=typeof(IShellItem).GUID;IShellItem item;if(SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out item)!=0)return null;

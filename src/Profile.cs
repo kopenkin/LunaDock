@@ -16,9 +16,9 @@ public class Options{
  public bool Island=true,LanguageSign=true,Bell=true,Bin=true,NetSpeed=false;public string City="";
  // Icons on phone tiles: 0 follow the theme, 1 light, 2 dark.
  // Look: Auto 1 follows Windows, 2 uses Tint. Accent 0 usual, 1 Windows, 2 cover, 3 AccentColor.
- public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1,Icons=0;public string Tint="#2B3A55",AccentColor="#AC98FF";
+ public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1,Icons=0,StackSide=0;public string Tint="#2B3A55",AccentColor="#AC98FF";
  public bool ActiveAccent=false,Labels=false,Divider=false,ClockSeconds=false,HideDate=false;
- public bool SnipKey=true,SwitchKey=true,MicKey=true,Shelf=true,Agents=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
+ public bool SnipKey=true,SwitchKey=true,MicKey=true,Shelf=true,Agents=false,Arrivals=true,Stacks=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
  // Order of the right block and what is hidden in it.
  public string Block="tray,usb,lang,net,snip,mic,sound,bell,clock,gear,desk",BlockHidden="";
  public int Round=65,Shade=29;

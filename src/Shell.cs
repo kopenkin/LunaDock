@@ -65,6 +65,9 @@ static class Shell{
   }
  }
 
+ static bool DockRuns(){
+  foreach(var p in Process.GetProcessesByName("LunaDock"))using(p)try{if(String.Equals(p.MainModule.FileName,Paths.Root+"LunaDock.exe",StringComparison.OrdinalIgnoreCase)&&Paths.Tag=="")return true;}catch{}
+  return false;}
  // Works without the dock and without a responding guard.
  static int RestoreCommand(){
   File.WriteAllText(Paths.SafeMarker,DateTime.Now.ToString("s"));
@@ -90,6 +93,8 @@ static class Shell{
   }
   bool done=Restore(3000);
   if(done)try{File.Delete(Guard.StateFile);}catch{}
+  // The icons belong to a running dock as long as it shows its stacks.
+  if(!DockRuns())DeskIcons.GiveBack();
   Log.Write(done?"taskbar restored":"taskbar is still hidden");
   return done?0:1;
  }
@@ -185,6 +190,7 @@ sealed class Guard:IDisposable{
   }finally{
    areas.Clear();
    if(hiding)GiveBack();
+   DeskIcons.GiveBack();
    if(fallen)Again();
   }
  }

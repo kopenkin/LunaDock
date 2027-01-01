@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -17,13 +18,13 @@ partial class Luna{
  static Luna Here(){
   var at=System.Windows.Forms.Cursor.Position;var b=bars.FirstOrDefault(x=>x.screen.Bounds.Contains(at));return b!=null&&b.IsVisible&&!b.parked&&!b.full?b:null;}
  // Middle is the place of the capsule along the edge, in the units of the window. Level from 0 to 1, or less than 0 for none.
- void Say(string key,FrameworkElement face,string text,string detail,double level,double middle=-1,Action click=null){
+ void Say(string key,FrameworkElement face,string text,string detail,double level,double middle=-1,Action click=null,List<string> files=null){
   if(!opt.Island||parked||full||peek!=null||folder!=null)return;
   if(island!=null&&island.Colors!=Accent+Back("#F4F6FD","#302653","#272834")){island.Close();island=null;}
-  if(island==null)island=new Island(this);island.Tell(key,face,text,detail,level,middle<0?mid:middle,click);}
+  if(island==null)island=new Island(this);island.Tell(key,face,text,detail,level,middle<0?mid:middle,click,files);}
 
  sealed class Island:Window{
-  sealed class Act{public string Key,Text,Detail;public FrameworkElement Face;public double Level;public Action Click;public DateTime Until;}
+  sealed class Act{public string Key,Text,Detail;public FrameworkElement Face;public double Level;public Action Click;public List<string> Files;public DateTime Until;}
   const double Wide=560,High=262;
   readonly Luna owner;readonly Border pill,face,ring,ringFace,rail,fill;readonly Grid inside=new Grid();readonly StackPanel row,stage;readonly TextBlock text,detail,number;readonly ScaleTransform scale=new ScaleTransform(.4,.4);
   readonly DispatcherTimer timer=new DispatcherTimer(),care=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
@@ -49,14 +50,17 @@ partial class Luna{
    stage=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=edge,RenderTransform=scale,RenderTransformOrigin=new Point(.5,top?0:1)};stage.Children.Add(pill);stage.Children.Add(ring);Content=new Grid{Children={stage}};
    SourceInitialized+=delegate{((HwndSource)PresentationSource.FromVisual(this)).AddHook(host.NoFocus);};
    pill.MouseLeftButtonUp+=(o,e)=>{if(big!=null)return;if(Key=="track"&&Expand())return;var c=now==null?null:now.Click;Leave();if(c!=null)c();};
+   // A file that has just arrived can be pulled right out of the capsule.
+   Point from=new Point();bool held=false;pill.MouseLeftButtonDown+=(o,e)=>{held=now!=null&&now.Files!=null;from=e.GetPosition(pill);};
+   pill.MouseMove+=(o,e)=>{if(!held)return;if(e.LeftButton!=System.Windows.Input.MouseButtonState.Pressed){held=false;return;}if((e.GetPosition(pill)-from).Length<6||now==null||now.Files==null)return;held=false;var files=now.Files;Leave();owner.Carry(files,false);};
    ring.MouseLeftButtonUp+=delegate{Swap();};
    timer.Tick+=delegate{if(big!=null||pill.IsMouseOver||ring.IsMouseOver)return;if(before!=null&&before.Until>DateTime.UtcNow){var b=before;Beside1(null);Apply(b);Wait(Math.Max(900,(b.Until-DateTime.UtcNow).TotalMilliseconds));}else Leave();};
    care.Tick+=delegate{if(big==null){care.Stop();return;}if(sync!=null)sync();if(pill.IsMouseOver){near=DateTime.UtcNow;Pressed();return;}if(Pressed()||(DateTime.UtcNow-near).TotalSeconds>2.5)Collapse();};
    Closed+=delegate{timer.Stop();care.Stop();if(big!=null)Media.Follow(false);};
   }
   void Wait(double ms){timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();}
-  public void Tell(string key,FrameworkElement picture,string title,string more,double level,double middle,Action onClick){
-   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick};double stay=level>=0?1300:key.StartsWith("agent")?6000:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
+  public void Tell(string key,FrameworkElement picture,string title,string more,double level,double middle,Action onClick,List<string> files=null){
+   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick,Files=files};double stay=level>=0?1300:key.StartsWith("agent")||files!=null?6000:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
    if(big!=null){if(key!=Key){act.Until=DateTime.UtcNow.AddSeconds(4);Beside1(act);}return;}
    if(before!=null&&before.Key==key)Beside1(null);
    else if(now!=null&&now.Key!=key&&now.Until>DateTime.UtcNow.AddMilliseconds(300)){var old=now;old.Until=DateTime.UtcNow.AddMilliseconds(stay+1700);face.Child=null;Beside1(old);}

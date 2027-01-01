@@ -104,7 +104,7 @@ partial class Luna{
  DockPanel.SetDock(clip,Dock.Top);grid.Children.Add(clip);
  tabs.Margin=new Thickness(0,16,0,15);DockPanel.SetDock(tabs,Dock.Top);grid.Children.Add(tabs);
  var bottom=new DockPanel{Height=36,Margin=new Thickness(0,10,0,0)};
- var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve};Keep();Refresh(true);Rebuild();},false,122);
+ var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve};Keep();Follow();Refresh(true);Rebuild();},false,122);
  reset.ToolTip="Вернуть исходный вид и поведение, сохранив приложения";bottom.Children.Add(reset);
  var done=Btn("Готово",Close,true,110);DockPanel.SetDock(done,Dock.Right);bottom.Children.Add(done);
  var auto=Label("Изменения сохраняются сразу",12,muted);auto.HorizontalAlignment=HorizontalAlignment.Center;bottom.Children.Add(auto);
@@ -218,7 +218,7 @@ partial class Luna{
  void Guarded(Action a){try{a();}catch(Exception ex){Log.Write("profile: "+ex.GetType().Name);MessageBox.Show(this,ex.Message,"Luna Dock");}}
  // Reads the replaced files again, the same way as at start.
  static void Reload(){
-  opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();cache.Clear();OwnIcons.Forget();Signal("Reload");Refresh(true);if(studio!=null)studio.Rebuild();}
+  opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();cache.Clear();OwnIcons.Forget();Signal("Reload");Follow();Refresh(true);if(studio!=null)studio.Rebuild();}
  void Head(string text){var h=Label(text,12.5,muted,true);h.Margin=new Thickness(6,body.Children.Count==0?0:12,0,7);body.Children.Add(h);}
  void Swatches(string name,string current,Action<string> action){
   var line=new StackPanel{Orientation=Orientation.Horizontal};
@@ -297,6 +297,9 @@ partial class Luna{
   Toggle("Микрофон для всех программ: Ctrl + Alt + X"+(taken.Contains(KeyMic)?"  (занято)":""),opt.MicKey,n=>opt.MicKey=n);
   Toggle("Сигнал, когда Claude или Codex закончил",opt.Agents,n=>{opt.Agents=n;FollowAgents();});
   Toggle("Полка: появляется, когда тянете файлы на док",opt.Shelf,n=>opt.Shelf=n);
+  Toggle("Капсула, когда файл скачан",opt.Arrivals,n=>{opt.Arrivals=n;FollowArrivals();});
+  Toggle("Рабочий стол: стопки по видам вместо значков",opt.Stacks,n=>{opt.Stacks=n;FollowDesk();});
+  if(opt.Stacks)Choices("Стопки",new[]{"Справа","Слева"},opt.StackSide,n=>{opt.StackSide=n;Desk.Place();});
   Toggle("Медиаплеер рядом с часами",opt.Media,n=>opt.Media=n);
   Toggle("Колокольчик: уведомления и буфер обмена",opt.Bell,n=>{opt.Bell=n;if(n)Notices.Start();});
   Toggle("Папка «Приложения»",pins.Any(IsApps),n=>{if(n)AddApps();else pins.RemoveAll(IsApps);Profile.SavePins(pins);});
@@ -309,7 +312,7 @@ partial class Luna{
   Toggle("Скорость сети вместо значка",opt.NetSpeed,n=>opt.NetSpeed=n);
   var city=Field(opt.City??"");city.Width=230;AutomationProperties.SetName(city,"Город для погоды");
   city.LostKeyboardFocus+=delegate{string t=city.Text.Trim();if(t==opt.City)return;opt.City=t;Keep();Weather.Ask();};Row("Погода в календаре: город",city);
-  var note=Label("Погода берётся с open-meteo.com: туда уходит только название города. Оставьте поле пустым, и док никуда не обратится. Колесо мыши над значком меняет громкость этого приложения. Для сигнала от Claude и Codex док смотрит в их журналах на этом компьютере только отметки начала и конца ответа и название беседы, никуда их не отправляет.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,8,0,0);body.Children.Add(note);
+  var note=Label("Погода берётся с open-meteo.com: туда уходит только название города. Оставьте поле пустым, и док никуда не обратится. Стопки ничего не перемещают: файлы остаются на рабочем столе, обычные значки возвращаются при выключении. Колесо мыши над значком меняет громкость этого приложения. Для сигнала от Claude и Codex док смотрит в их журналах на этом компьютере только отметки начала и конца ответа и название беседы, никуда их не отправляет.",13,muted);note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(8,8,0,0);body.Children.Add(note);
  }
  void UpdateRows(){
   var line=new StackPanel{Orientation=Orientation.Horizontal};var state=Label(Update.Message,13,muted);state.Margin=new Thickness(0,0,12,0);line.Children.Add(state);
