@@ -24,14 +24,14 @@ partial class Luna{
 
  sealed class Switcher:Window{
   sealed class Card{public IntPtr source,thumb;public Border frame,cross;public double x,y;}
-  readonly List<Card> cards=new List<Card>();readonly Canvas canvas=new Canvas();readonly Border light;readonly double k,cardW,cardH;readonly int columns;readonly bool held;readonly DispatcherTimer watch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(25)};bool going,placed;int at;
+  readonly List<Card> cards=new List<Card>();readonly Canvas canvas=new Canvas();readonly Border light;readonly double k,cardW,cardH;readonly int columns;readonly int hold;readonly DispatcherTimer watch=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(25)};bool going,placed;int at;
   IntPtr Own{get{return new WindowInteropHelper(this).Handle;}}
   public int Selected{get{return at;}}public int Count{get{return cards.Count;}}public IntPtr Current{get{return cards.Count==0?IntPtr.Zero:cards[at].source;}}
   // The largest cards that still fit on the screen.
   public static double Fit(int n,double width,double height,out int columns){
    double best=0;columns=1;for(int c=1;c<=n;c++){int rows=(n+c-1)/c;double w=Math.Min(width/c,(height/rows-34)*1.6);if(w>best+.5){best=w;columns=c;}}return Math.Max(120,Math.Min(330,best));}
   public Switcher(Screen s,List<IntPtr> list,bool byKey){
-   held=byKey;k=bars.Count>0?bars[0].scale:1;var a=s.WorkingArea;cardW=Math.Floor(Fit(list.Count,a.Width/k*.86,a.Height/k*.84,out columns));cardH=Math.Floor(cardW/1.6)+34;columns=Math.Min(columns,Math.Max(1,(int)(a.Width/k*.9/cardW)));int rows=(list.Count+columns-1)/columns;
+   hold=byKey?HoldOf(UseOf(KeyAll).Combo):0;k=bars.Count>0?bars[0].scale:1;var a=s.WorkingArea;cardW=Math.Floor(Fit(list.Count,a.Width/k*.86,a.Height/k*.84,out columns));cardH=Math.Floor(cardW/1.6)+34;columns=Math.Min(columns,Math.Max(1,(int)(a.Width/k*.9/cardW)));int rows=(list.Count+columns-1)/columns;
    Title="Luna Dock · Все окна";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;Background=Paint(Back("#E7EBF4","#352B56","#1C1D25"));Content=canvas;
    Width=columns*cardW+24;Height=Math.Min(a.Height/k-20,rows*cardH+24);Left=a.Left/k+(a.Width/k-Width)/2;Top=a.Top/k+(a.Height/k-Height)/2;
    light=Box(13,Paint(opt.Theme==1?"#22000000":"#26FFFFFF"));light.BorderThickness=new Thickness(2);light.BorderBrush=Paint(Accent);light.Width=cardW-4;light.Height=cardH-4;light.IsHitTestVisible=false;canvas.Children.Add(light);
@@ -40,8 +40,8 @@ partial class Luna{
    PreviewKeyDown+=(o,e)=>{e.Handled=true;var key=e.Key==Key.System?e.SystemKey:e.Key;
     if(key==Key.Escape)Leave();else if(key==Key.Enter||key==Key.Space)Choose();else if(key==Key.Right)Step(1);else if(key==Key.Left)Step(-1);else if(key==Key.Down)Step(columns);else if(key==Key.Up)Step(-columns);else if(key==Key.Tab)Step((Keyboard.Modifiers&ModifierKeys.Shift)!=0?-1:1);else if(key==Key.Delete)CloseTask(Current);};
    Deactivated+=delegate{if(!testing)Leave();};MouseWheel+=(o,e)=>Step(e.Delta>0?-1:1);
-   // Alt is let go: the chosen window opens, as with Alt+Tab.
-   watch.Tick+=delegate{if(held&&!testing&&(GetAsyncKeyState(0x12)&0x8000)==0){Choose();return;}var gone=cards.Where(c=>!IsWindow(c.source)).ToList();if(gone.Count==0)return;foreach(var c in gone){Free(c);canvas.Children.Remove(c.frame);cards.Remove(c);}if(cards.Count==0){Leave();return;}at=Math.Min(at,cards.Count-1);Lay();Draw();Step(0);};
+   // The keys are let go: the chosen window opens, as with Alt+Tab. A key without Ctrl or Alt leaves the cards open.
+   watch.Tick+=delegate{if(hold!=0&&!testing&&!Holding(hold)){Choose();return;}var gone=cards.Where(c=>!IsWindow(c.source)).ToList();if(gone.Count==0)return;foreach(var c in gone){Free(c);canvas.Children.Remove(c.frame);cards.Remove(c);}if(cards.Count==0){Leave();return;}at=Math.Min(at,cards.Count-1);Lay();Draw();Step(0);};
    Closed+=delegate{watch.Stop();foreach(var c in cards)Free(c);cards.Clear();};
   }
   void Make(IntPtr h){

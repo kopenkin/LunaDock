@@ -65,7 +65,7 @@ partial class Luna{
  partial class Status{
   TextBlock mic;
   Border MicButton(){
-   mic=Glyph("\uE720");var b=ControlBox(mic,40,"Микрофон для всех программ: включить или выключить"+(opt.MicKey&&!taken.Contains(KeyMic)?" (Ctrl + Alt + X)":""),SwitchMic);
+   mic=Glyph("\uE720");var b=ControlBox(mic,40,"Микрофон для всех программ: включить или выключить"+KeyHint(KeyMic),SwitchMic);
    AutomationProperties.SetName(b,"Микрофон");MicLook();return b;}
   public void MicLook(){if(mic==null)return;bool off=Sound.MicOff;mic.Text=off?"\uEC54":"\uE720";mic.Foreground=Paint(off?MicRed:ink);}
 #if TEST

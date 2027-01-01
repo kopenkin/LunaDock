@@ -6,12 +6,15 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
+using Key=System.Windows.Input.Key;
+using Keyboard=System.Windows.Input.Keyboard;
+using KeyEventArgs=System.Windows.Input.KeyEventArgs;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|motion|more|endure|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|keys|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -37,6 +40,7 @@ class Checks{
    if(args[0]=="looks")Luna.LookChecks();
    if(args[0]=="motion")Luna.MotionChecks();
    if(args[0]=="more")Luna.MoreChecks();
+   if(args[0]=="keys")Luna.KeyChecks();
    if(args[0]=="endure")Luna.EndureChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
@@ -708,6 +712,50 @@ partial class Luna{
   Wait(300);Checks.Is(moving==0&&metronome==null,"nothing is left running");bar.retired=true;bar.Close();
  }
  [DllImport("user32.dll")]static extern int GetGuiResources(IntPtr p,int kind);
+ static IEnumerable<T> Parts<T>(DependencyObject o)where T:DependencyObject{for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(o);i++){var c=System.Windows.Media.VisualTreeHelper.GetChild(o,i);if(c is T)yield return (T)c;foreach(var x in Parts<T>(c))yield return x;}}
+ public static void KeyChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Clock=true;pins=Profile.LoadPins();
+  Checks.Is(ComboName(0x353)=="Ctrl + Alt + S"&&ComboName(0x1C0)=="Alt + Ё"&&ComboName(0x778)=="Ctrl + Alt + Shift + F9"&&ComboName(0x325)=="Ctrl + Alt + ←"&&ComboName(0x362)=="Ctrl + Alt + Num 2","combinations have readable names");
+  Checks.Is(KeyUses.All(u=>u.Combo==u.Usual&&u.On()),"without a choice the keys are the ones of 3.8");
+  var good=new[]{0x353,0x1C0,0x358,0x78,0x478,0x278,0x658,0x12C,0x13,0x320,0x325};Checks.Is(good.All(c=>Forbidden(c)==null),"useful combinations are allowed: "+String.Join(", ",good.Where(c=>Forbidden(c)!=null).Select(ComboName)));
+  var bad=new[]{0x43,0x243,0x256,0x441,0x20,0x420,0x173,0x109,0x509,0x120,KeyRescue,0x31B,0x314,0x300,0x953,-5,0};Checks.Is(bad.All(c=>Forbidden(c)!=null),"harmful ones are not: "+String.Join(", ",bad.Where(c=>Forbidden(c)==null).Select(ComboName)));
+  Checks.Is(HoldOf(0x1C0)==1&&HoldOf(0x353)==3&&HoldOf(0x658)==2&&HoldOf(0x478)==4&&HoldOf(0x78)==0,"the cards wait for the keys that were really chosen");
+
+  // Kept in the settings; old settings know nothing about them
+  opt.SnipCombo=0x652;opt.Store(Paths.Data);Checks.Is(Options.Load(Paths.Data).SnipCombo==0x652,"a choice is stored");
+  string file=Paths.Data+"style.xml",text=File.ReadAllText(file);File.WriteAllText(file,System.Text.RegularExpressions.Regex.Replace(text,"\\s*<\\w+Combo>\\d+</\\w+Combo>",""));Checks.Is(!File.ReadAllText(file).Contains("Combo")&&Options.Load(Paths.Data).SnipCombo==0x353,"settings of an older version get the usual keys");
+  opt.SnipCombo=0x243;Checks.Is(UseOf(KeySnip).Combo==0x353,"Ctrl + C from a foreign profile is not taken over");opt.SnipCombo=0x353;
+
+  // Real registration, with keys nobody has on the keyboard
+  opt.SnipCombo=0x780;opt.SwitchCombo=0x381;opt.MicCombo=0x782;shellEars=new ShellEars();ApplyKeys();
+  var stranger=new Forms.NativeWindow();stranger.CreateHandle(new Forms.CreateParams());Func<int,bool> free=c=>{bool ok=RegisterHotKey(stranger.Handle,1,(uint)(c>>8),(uint)(c&255));if(ok)UnregisterHotKey(stranger.Handle,1);return ok;};
+  Checks.Is(taken.Count==0&&!free(0x780)&&!free(0x381)&&!free(0x782)&&!free(0x781),"all of them work, and with Shift the windows go back");
+  Checks.Is(KeyHint(KeySnip)==" (Ctrl + Alt + Shift + F17)","hints name the chosen keys");
+
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(150);layout=Layout();
+  var st=studio=new Studio{ShowActivated=false,ShowInTaskbar=false,Left=-6000,Top=-6000,WindowStartupLocation=WindowStartupLocation.Manual};st.Closed+=delegate{studio=null;};st.page=5;st.Rebuild();st.Show();Wait(150);
+  Func<string,System.Windows.Controls.Button> button=n=>Parts<System.Windows.Controls.Button>(st).FirstOrDefault(b=>System.Windows.Automation.AutomationProperties.GetName(b)==n||b.Content as string==n);Action<string> click=n=>{button(n).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(60);};
+  string mic="Микрофон для всех программ",snip="Снимок и текст с экрана";Func<string> shown=()=>button(mic+": сочетание").Content as string;
+  Checks.Is(shown()=="Ctrl + Alt + Shift + F19"&&st.listening==0,"the settings show them");Shot((FrameworkElement)st.Content,"keys.png");
+  click(mic+": сочетание");Checks.Is(st.listening==KeyMic&&shown()=="Нажмите клавиши…"&&free(0x780)&&free(0x782),"a click waits for a new one, meanwhile the old keys do nothing");
+  Action<Key> press=k=>{bool done=false;foreach(var ev in new[]{Keyboard.PreviewKeyDownEvent,Keyboard.KeyDownEvent}){if(done)break;var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(st),0,k){RoutedEvent=ev};st.RaiseEvent(e);done=e.Handled;}Wait(40);};
+  st.Heard(false,3,Key.LeftAlt);Checks.Is(shown()=="Ctrl + Alt + …","the held keys are seen at once");Wait(80);Shot((FrameworkElement)st.Content,"keys-wait.png");
+  st.Heard(false,2,Key.C);Checks.Is(st.listening==KeyMic&&st.keyWord.Text.Contains("Ctrl + C")&&opt.MicCombo==0x782,"Ctrl + C is refused with a reason, and one can try again");
+  st.Heard(false,7,Key.F17);Checks.Is(st.listening==KeyMic&&st.keyWord.Text.Contains(snip),"so is a combination of another action: "+st.keyWord.Text);
+  st.Heard(true,3,Key.F20);Checks.Is(st.listening==KeyMic&&opt.MicCombo==0x782,"and one with the Windows key");
+  RegisterHotKey(stranger.Handle,2,7,0x84);st.Heard(false,7,Key.F21);Checks.Is(st.listening==KeyMic&&st.keyWord.Text.Contains("занято")&&opt.MicCombo==0x782,"and one that another program holds: "+st.keyWord.Text);Wait(80);Shot((FrameworkElement)st.Content,"keys-busy.png");UnregisterHotKey(stranger.Handle,2);
+  press(Key.Escape);Checks.Is(st.IsVisible&&studio==st&&st.listening==0&&shown()=="Ctrl + Alt + Shift + F19"&&!free(0x782),"Esc leaves the old one, the window stays and the keys work again");
+  click(mic+": сочетание");st.Heard(false,3,Key.F22);Checks.Is(opt.MicCombo==0x385&&st.listening==0&&shown()=="Ctrl + Alt + F22"&&!free(0x385)&&free(0x782)&&Options.Load(Paths.Data).MicCombo==0x385,"a free one is taken at once and stored, the old one is free");
+  click(mic+": сочетание");press(Key.F23);Checks.Is(opt.MicCombo==0x86&&shown()=="F23","a single F key is enough, pressed for real");
+  click(mic);Checks.Is(!opt.MicKey&&free(0x86),"a key can be switched off");click(mic+": сочетание");st.Heard(false,3,Key.F22);Checks.Is(opt.MicKey&&!free(0x385),"a new one switches it on again");
+  click(mic+": сочетание");click(mic+": сочетание");Checks.Is(st.listening==0&&!free(0x385),"a second click ends the waiting");click(mic+": сочетание");click(snip+": сочетание");Checks.Is(st.listening==KeySnip,"a click on another one moves it there");click("Ярлыки");Checks.Is(st.listening==0&&!free(0x385)&&!free(0x780),"another page ends it too");click("Фишки");
+  click(mic+": вернуть обычное сочетание");Checks.Is(opt.MicCombo==0x358||st.keyWord.Text.Contains("занято"),"the usual one comes back with one click: "+(opt.MicCombo==0x358?shown():st.keyWord.Text));
+  opt.MicCombo=0x385;st.Applied();click("Сбросить вид");Checks.Is(opt.MicCombo==0x385&&opt.SnipCombo==0x780&&opt.Size==new Options().Size,"resetting the look leaves the keys alone");opt.Hide=0;
+  var look=Options.Load(Paths.Data);look.MicCombo=0x383;look.Store(Paths.Data);Studio.Reload();Wait(80);Checks.Is(!free(0x383)&&free(0x385),"a loaded profile brings its keys at once");
+  click(mic+": сочетание");st.Close();Checks.Is(Soon(()=>studio==null&&!keysAside&&!free(0x383)),"closing the window while it waits leaves the keys working");
+
+  DropKeys();shellEars.Stop();shellEars=null;stranger.DestroyHandle();foreach(var b in bars){b.retired=true;b.Close();}
+ }
  public static void EndureChecks(){
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Endure(app);testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Speed=1;opt.Media=true;opt.Clock=true;opt.Primary=false;pins=Profile.LoadPins();
   // Small errors

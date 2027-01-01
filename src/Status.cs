@@ -86,7 +86,7 @@ partial class Luna {
    double h=Math.Max(56,host.ph),total=width+(opt.Media?mediaWidth:0)+16,left=w.Right/host.scale-total-8,top=w.Bottom/host.scale-h-16-opt.Inset+8;
    placing=true;if(Width!=total)Width=total;if(Height!=h+16)Height=h+16;if(Left!=left)Left=left;if(Top!=top)Top=top;placing=false;Spot.Keep(this,host.scale);
    // The contents are rebuilt only when their appearance changes.
-   string key=h+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+Sound.MicHere+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
+   string key=h+"|"+KeyHint(KeySnip)+KeyHint(KeyMic)+"|"+opt.Theme+"|"+opt.Opacity+"|"+opt.Tips+"|"+opt.Media+"|"+opt.Bell+"|"+opt.NetSpeed+"|"+opt.Round+"|"+opt.Shade+"|"+opt.Auto+opt.Tint+"|"+Snowing+"|"+opt.Block+"|"+opt.BlockHidden+"|"+(Usb.Now.Count>0)+Sound.MicHere+opt.ClockSeconds+opt.HideDate+"|"+host.scale;
    if(key==look){Tick();return;}look=key;
    Image old=null;try{if(Moves&&IsVisible&&!away&&Content!=null)old=Photo((FrameworkElement)Content,host.scale);}catch{}
    plate=Plate(h);plate.Width=aim=Used;plate.HorizontalAlignment=HorizontalAlignment.Right;plate.Margin=new Thickness(0,0,8,0);var holder=new Grid();holder.Children.Add(plate);Content=holder;snow=null;
@@ -117,7 +117,7 @@ partial class Luna {
    var gear=new Grid();gear.Children.Add(Glyph("\uE713"));
    mark=Box(4,Paint(AttentionColor));mark.Width=mark.Height=8;mark.HorizontalAlignment=HorizontalAlignment.Right;mark.VerticalAlignment=VerticalAlignment.Top;mark.IsHitTestVisible=false;gear.Children.Add(mark);UpdateMark();
    parts["gear"]=ControlBox(gear,39,"Настройки Luna Dock",Settings);
-   parts["snip"]=ControlBox(Glyph("\uE8C6"),40,"Снимок экрана, текст с экрана, пипетка"+(opt.SnipKey&&!taken.Contains(KeySnip)?" (Ctrl + Alt + S)":""),()=>Snip.Start(Snip.Area));
+   parts["snip"]=ControlBox(Glyph("\uE8C6"),40,"Снимок экрана, текст с экрана, пипетка"+KeyHint(KeySnip),()=>Snip.Start(Snip.Area));
    parts["usb"]=ControlBox(Glyph("\uE88E"),40,"Съёмные диски",()=>host.UsbMenu());
    var edge=Box(1,Paint(light?"#60000000":"#70FFFFFF"));edge.Width=1.5;edge.Height=22;parts["desk"]=ControlBox(edge,18,"Показать рабочий стол",ToggleDesktop);
    if(opt.HideDate)date.Visibility=Visibility.Collapsed;

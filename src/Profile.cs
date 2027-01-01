@@ -19,6 +19,8 @@ public class Options{
  public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1,Icons=0,StackSide=0;public string Tint="#2B3A55",AccentColor="#AC98FF";
  public bool ActiveAccent=false,Labels=false,Divider=false,ClockSeconds=false,HideDate=false;
  public bool SnipKey=true,SwitchKey=true,MicKey=true,Shelf=true,Agents=false,Arrivals=true,Stacks=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
+ // Combinations: Alt 1, Ctrl 2, Shift 4 in the upper byte, the key in the lower one.
+ public int SnipCombo=0x353,SwitchCombo=0x1C0,MicCombo=0x358;
  // Order of the right block and what is hidden in it.
  public string Block="tray,usb,lang,net,snip,mic,sound,bell,clock,gear,desk",BlockHidden="";
  public int Round=65,Shade=29;

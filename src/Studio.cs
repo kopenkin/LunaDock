@@ -72,7 +72,7 @@ partial class Luna{
  if(IsIconic(handle))throw new Exception("Cannot restore");
  fake.Close();
  }
- class Studio:Window{
+ partial class Studio:Window{
  StackPanel body=new StackPanel(),tabs=new StackPanel{Orientation=Orientation.Horizontal};Canvas scene=new Canvas{Width=640,Height=151};
  ScrollViewer scroll; public int page=0; DispatcherTimer update=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(75)};
  const string white="#F5F5FC",muted="#B5B7CA",purple="#B3A5FF",baseColor="#17181F";
@@ -104,14 +104,15 @@ partial class Luna{
  DockPanel.SetDock(clip,Dock.Top);grid.Children.Add(clip);
  tabs.Margin=new Thickness(0,16,0,15);DockPanel.SetDock(tabs,Dock.Top);grid.Children.Add(tabs);
  var bottom=new DockPanel{Height=36,Margin=new Thickness(0,10,0,0)};
- var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve};Keep();Follow();Refresh(true);Rebuild();},false,122);
- reset.ToolTip="Вернуть исходный вид и поведение, сохранив приложения";bottom.Children.Add(reset);
+ var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve,SnipCombo=opt.SnipCombo,SwitchCombo=opt.SwitchCombo,MicCombo=opt.MicCombo};Keep();Follow();Refresh(true);Rebuild();},false,122);
+ reset.ToolTip="Вернуть исходный вид и поведение, сохранив приложения и сочетания клавиш";bottom.Children.Add(reset);
  var done=Btn("Готово",Close,true,110);DockPanel.SetDock(done,Dock.Right);bottom.Children.Add(done);
  var auto=Label("Изменения сохраняются сразу",12,muted);auto.HorizontalAlignment=HorizontalAlignment.Center;bottom.Children.Add(auto);
  DockPanel.SetDock(bottom,Dock.Bottom);grid.Children.Add(bottom);
  Resources.Add(typeof(ScrollBar),ThinBar("#6A6C80"));
  grid.Children.Add(scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
  update.Tick+=delegate{Commit();};Closed+=delegate{if(update.IsEnabled)Commit();};
+ PreviewKeyDown+=(o,e)=>KeyHeard(e,true);PreviewKeyUp+=(o,e)=>KeyHeard(e,false);Deactivated+=delegate{if(listening!=0)Rebuild();};Closed+=delegate{StopListening();};
  KeyDown+=(o,e)=>{if(e.Key==Key.Escape)Close();};
  Rebuild();}
  void Commit(){update.Stop();Keep();foreach(var bar in bars)bar.Place();}
@@ -165,7 +166,7 @@ partial class Luna{
  track.ValueChanged+=(o,e)=>{number.Text=(int)e.NewValue+unit;action((int)e.NewValue);Change();};
  panel.Children.Add(track);panel.Children.Add(number);Row(name,panel);}
  public void Rebuild(){
- tabs.Children.Clear();body.Children.Clear();Preview();
+ StopListening();tabs.Children.Clear();body.Children.Clear();Preview();
  string[] titles={"Оформление","Поведение","Фишки","Ярлыки","Windows","Профили"};int[] ids={0,1,5,2,3,4};
  for(int j=0;j<6;j++){int n=ids[j];var btn=Btn(titles[j],delegate{int from=Array.IndexOf(ids,page),to=Array.IndexOf(ids,n);page=n;Rebuild();scroll.ScrollToTop();Enter(body,to==from?0:to>from?26:-26,230);},page==n,101);btn.FontSize=12.5;btn.Padding=new Thickness(4,7,4,7);btn.Margin=new Thickness(0,0,5.6,0);tabs.Children.Add(btn);}
  if(page==0){
@@ -217,8 +218,8 @@ partial class Luna{
   t.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){e.Handled=true;Keyboard.ClearFocus();}};return t;}
  void Guarded(Action a){try{a();}catch(Exception ex){Log.Write("profile: "+ex.GetType().Name);MessageBox.Show(this,ex.Message,"Luna Dock");}}
  // Reads the replaced files again, the same way as at start.
- static void Reload(){
-  opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();cache.Clear();OwnIcons.Forget();Signal("Reload");Follow();Refresh(true);if(studio!=null)studio.Rebuild();}
+ public static void Reload(){
+  opt=Profile.LoadOptions();FollowTheme();pins=Profile.LoadPins();cache.Clear();OwnIcons.Forget();Signal("Reload");ApplyKeys();Follow();Refresh(true);if(studio!=null)studio.Rebuild();}
  void Head(string text){var h=Label(text,12.5,muted,true);h.Margin=new Thickness(6,body.Children.Count==0?0:12,0,7);body.Children.Add(h);}
  void Swatches(string name,string current,Action<string> action){
   var line=new StackPanel{Orientation=Orientation.Horizontal};
@@ -291,10 +292,8 @@ partial class Luna{
    bool on=Status.Visible(id);line.Children.Add(Btn(on?"Вкл":"Выкл",()=>{if(id=="bell"){opt.Bell=!on;if(opt.Bell)Notices.Start();}var h=(opt.BlockHidden??"").Split(',').Where(x=>x.Length>0&&x!=id).ToList();if(on&&id!="bell")h.Add(id);opt.BlockHidden=String.Join(",",h);Change(true);Rebuild();},on,70));Row(names[id],line);}
  }
  void TrickPage(){
+  KeyRows();Head("Возможности");
   Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
-  Toggle("Снимок и текст с экрана: Ctrl + Alt + S"+(taken.Contains(KeySnip)?"  (занято)":""),opt.SnipKey,n=>opt.SnipKey=n);
-  Toggle("Все окна карточками: Alt + Ё"+(taken.Contains(KeyAll)?"  (занято)":""),opt.SwitchKey,n=>opt.SwitchKey=n);
-  Toggle("Микрофон для всех программ: Ctrl + Alt + X"+(taken.Contains(KeyMic)?"  (занято)":""),opt.MicKey,n=>opt.MicKey=n);
   Toggle("Сигнал, когда Claude или Codex закончил",opt.Agents,n=>{opt.Agents=n;FollowAgents();});
   Toggle("Полка: появляется, когда тянете файлы на док",opt.Shelf,n=>opt.Shelf=n);
   Toggle("Капсула, когда файл скачан",opt.Arrivals,n=>{opt.Arrivals=n;FollowArrivals();});
