@@ -325,6 +325,9 @@ partial class Luna{
   Checks.Is((dot(night,50,20)&0xFF)<90&&(dot(night,50,50)&0xFF)>220&&(dot(night,50,50)>>16&0xFF)<120,"dark: white on blue becomes blue on black");Checks.Is((dot(ink,50,50)&0xFF)>230&&(dot(ink,20,20)&0xFF)<90,"dark: a black sign turns white");
   var blue=Faces.Draw(paint((x,y)=>far(x,y)<32?0xFF5865F2:0u),100,false);var logo=Faces.Draw(paint((x,y)=>Math.Abs(x-32)<6||Math.Abs(y-32)<6?0xFFD02020:0u),100,false);var pale=Faces.Draw(paint((x,y)=>Math.Abs(x-32)<6||Math.Abs(y-32)<6?0xFFFFFFFF:0u),100,false);
   Checks.Is(dot(blue,9,9)==0xFF5865F2&&dot(blue,50,50)==0xFF5865F2,"a round icon becomes a square of its own colour");Checks.Is((dot(logo,20,20)&0xFF)>230&&(dot(pale,20,20)&0xFF)>230&&(dot(pale,50,50)&0xFF)<30,"light: a free shape stands on white, a white one turns black");
+  Func<int,int,uint> wide=(x,y)=>x<1||y<1||x>62||y>62?0xFF606060:x>=3&&x<61&&Math.Abs(y-32)<12?0xFFE0E0E0:0xFF000000;var coal=Faces.Draw(paint(wide),100,true);var coalDay=Faces.Draw(paint(wide),100,false);var bare=Faces.Draw(paint((x,y)=>Math.Abs(x-32)<6?0xFF101010:0u),100,true);
+  Checks.Is(Math.Abs((int)(dot(coal,20,20)&0xFF)-(int)(dot(bare,20,20)&0xFF))<4,"dark: a black square of its own gives way to the common one");
+  Checks.Is((dot(coal,50,50)&0xFF)>200&&(dot(coal,10,50)&0xFF)<90&&(dot(coal,22,50)&0xFF)>180&&(dot(coalDay,10,50)&0xFF)<20&&(dot(coalDay,50,50)&0xFF)>200,"its sign is as large as the others, black stays black among light icons");
   Checks.Is(new[]{blue,logo,pale}.All(f=>dot(f,1,1)==0&&dot(f,98,98)==0&&dot(f,50,2)>>24>250),"corners are round, sides are full");
   for(int theme=0;theme<2;theme++){opt.Theme=theme;opt.Tiles=2;var row=new System.Windows.Controls.WrapPanel{Width=690,Background=Paint(theme==1?"#E6EAF4":"#2A2C38")};foreach(var p in new[]{StartTile}.Concat(pins).Concat(new[]{BinTile})){var one=Tile(p,56);one.Margin=new Thickness(6);row.Children.Add(one);}Save(row,"phone"+theme+".png");}
   Apps.Now=Apps.Now.Skip(49).ToList();Save(bar.AppsSheet(),"apps-more.png");bar.LeaveApps();Apps.Ask();Soon(()=>Apps.Now.Count(a=>a.Asked)>100,9000);opt.Theme=0;opt.Tiles=0;
@@ -745,7 +748,7 @@ partial class Luna{
    Checks.Is(page<63&&page%5==0&&big.Shown.SequenceEqual(many.Skip(5).Take(page)),"63 windows: "+page+" are visible, the wheel shows the next row");
    for(int i=0;i<20;i++)big.Wheel(1);Checks.Is(big.Shown.Last()==many.Last(),"the last one can be reached");for(int i=0;i<20;i++)big.Wheel(-1);Checks.Is(big.Shown.SequenceEqual(top),"and back");big.Close();
 
-   var dot=bar.dots[bar.items.IndexOf(pin)];string normal=dot.Background.ToString();
+   var dot=bar.dots[bar.items.IndexOf(pin)];string normal=Paint(DotColor).ToString();Checks.Is(Soon(()=>!Calling(name)&&dot.Background.ToString()==normal,2500),"a closed question leaves no colour behind");
    ghosts.Add(open("flash"));Wait(1000);Checks.Is(!Calling(name)&&dot.Opacity==1&&dot.Background.ToString()==normal,"open application has the usual strip");
    var flash=all().FirstOrDefault();var others=bar.dots.Where(d=>d!=dot).Select(d=>d.Background.ToString()).Distinct().ToList();
    Wait(900);Checks.Is(attention.Contains(flash)&&dot.Background.ToString()==Paint(AttentionColor).ToString(),"it asks for attention: the strip changes colour");

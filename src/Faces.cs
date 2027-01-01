@@ -15,6 +15,7 @@ partial class Luna{
   public static BitmapSource Of(BitmapSource image){bool dark=Dark;var kept=made[dark?1:0];BitmapSource face;if(!kept.TryGetValue(image,out face)){face=Draw(image,224,dark);kept.Add(image,face);}return face;}
 
   static double Tint(double[] c){return Math.Max(c[0],Math.Max(c[1],c[2]))-Math.Min(c[0],Math.Min(c[1],c[2]));}
+  static Brush Rim(double[] up,double[] low){return new LinearGradientBrush(Color.FromRgb((byte)up[2],(byte)up[1],(byte)up[0]),Color.FromRgb((byte)low[2],(byte)low[1],(byte)low[0]),90);}
   // Turns black into white and back. Colours stay.
   static void Turn(byte[] d,int i){
    double k=Math.Max(0,1-(Math.Max(d[i],Math.Max(d[i+1],d[i+2]))-Math.Min(d[i],Math.Min(d[i+1],d[i+2])))/60.0);for(int c=0;c<3;c++)d[i+c]=(byte)(d[i+c]+(255-2*d[i+c])*k);}
@@ -41,9 +42,14 @@ partial class Luna{
    Brush back=dark?Night:Day;double part=.68;bool ring=false,changed=false;
    double shine=(up[0]+up[1]+up[2]+low[0]+low[1]+low[2])/6,tint=(Tint(up)+Tint(low))/2;
    if(fills){
-    part=cover>.9?1.04:1;double[] under=new double[3];int alike=0,all=0;bool pale=shine>190&&tint<40,sign=false;
+    part=cover>.9?1.04:1;double[] under=new double[3];int alike=0,all=0;bool pale=shine>190&&tint<40,black=shine<70&&tint<40&&spread<60,sign=false;
     Action<int> ground=i=>{double at=Math.Max(0,Math.Min(1,((i/4/w-t)/(double)ch-.1)/.8));for(int c=0;c<3;c++)under[c]=up[c]+(low[c]-up[c])*at;};
     Func<int,double> white=i=>{double k=1;for(int c=0;c<3;c++)k=Math.Min(k,(data[i+c]-under[c])/Math.Max(1,255-under[c]));return Math.Max(0,k);};
+    Func<int,double> light=i=>{double k=0;for(int c=0;c<3;c++)k=Math.Max(k,(data[i+c]-under[c])/Math.Max(1,255-under[c]));return k<.04?0:k;};
+    if(black){
+     // A sign on a black square of its own, or a picture that only ends in black?
+     int empty=0;for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;ground(i);if(light(i)==0)empty++;}
+     black=empty>all*.3&&empty<all;}
     if(dark&&spread<60&&tint>=50){
      // Is it one white sign on one colour?
      for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;ground(i);double k=white(i),off=0;for(int c=0;c<3;c++)off+=Math.Abs(data[i+c]-(under[c]+(255-under[c])*k));if(off<80)alike++;}
@@ -58,7 +64,19 @@ partial class Luna{
      changed=true;
      for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;ground(i);double k=0;for(int c=0;c<3;c++)k=Math.Max(k,1-data[i+c]/Math.Max(1,under[c]));k=Math.Max(0,Math.Min(1,k));
       if(k>0)for(int c=0;c<3;c++)data[i+c]=(byte)Math.Max(0,Math.Min(255,(data[i+c]-under[c]*(1-k))/k));data[i+3]=(byte)(data[i+3]*k);Turn(data,i);}
-    }else{back=new LinearGradientBrush(Color.FromRgb((byte)up[2],(byte)up[1],(byte)up[0]),Color.FromRgb((byte)low[2],(byte)low[1],(byte)low[0]),90);ring=cover<=.9;}
+    }else if(black){
+     // Its black square gives way to the common one, a sign that reaches the edges becomes as large as the others.
+     changed=true;int sl=w,st=h,sr=-1,sb=-1;
+     // The light line around such a square belongs to the square: what is lit and begins at the outline goes, but not deeper than a line.
+     var step=new int[w*h];var next=new Queue<int>();int line=Math.Max(2,Math.Min(cw,ch)/16);
+     Action<int,int,int> reach=(x,y,n)=>{if(x<l||x>r||y<t||y>b||step[y*w+x]!=0)return;int i=(y*w+x)*4;if(data[i+3]>=200){ground(i);if(n>line||light(i)==0)return;n++;}step[y*w+x]=n;next.Enqueue(y*w+x);};
+     for(int x=l;x<=r;x++){reach(x,t,1);reach(x,b,1);}for(int y=t;y<=b;y++){reach(l,y,1);reach(r,y,1);}
+     while(next.Count>0){int q=next.Dequeue(),x=q%w,y=q/w,n=step[q];reach(x-1,y,n);reach(x+1,y,n);reach(x,y-1,n);reach(x,y+1,n);}
+     for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;ground(i);double k=step[y*w+x]!=0?0:light(i);if(k>0)for(int c=0;c<3;c++)data[i+c]=(byte)Math.Max(0,Math.Min(255,under[c]+(data[i+c]-under[c])/k));
+      data[i+3]=(byte)(data[i+3]*k);if(data[i+3]>=24){sl=Math.Min(sl,x);sr=Math.Max(sr,x);st=Math.Min(st,y);sb=Math.Max(sb,y);}}
+     if(!dark)back=Rim(up,low);
+     if(sr>=sl){part=Math.Min(.68,part*Math.Max(sr-sl+1,sb-st+1)/Math.Max(cw,ch));l=sl;t=st;cw=sr-sl+1;ch=sb-st+1;}
+    }else{back=Rim(up,low);ring=cover<=.9;}
    }else{
     // A black sign on black, or a white one on white, changes sides.
     int same=0,all=0,vivid=0;for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;double v=(data[i]+data[i+1]+data[i+2])/3.0;if(Math.Max(data[i],Math.Max(data[i+1],data[i+2]))-Math.Min(data[i],Math.Min(data[i+1],data[i+2]))>=60)vivid++;if(Math.Max(data[i],Math.Max(data[i+1],data[i+2]))-Math.Min(data[i],Math.Min(data[i+1],data[i+2]))<40&&(dark?v<110:v>200))same++;}
