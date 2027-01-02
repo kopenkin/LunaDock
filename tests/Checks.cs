@@ -14,7 +14,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|keys|motion|more|endure|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|keys|aim|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -41,6 +41,7 @@ class Checks{
    if(args[0]=="motion")Luna.MotionChecks();
    if(args[0]=="more")Luna.MoreChecks();
    if(args[0]=="keys")Luna.KeyChecks();
+   if(args[0]=="aim")Luna.AimChecks();
    if(args[0]=="endure")Luna.EndureChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
@@ -742,7 +743,7 @@ partial class Luna{
   opt.SnipCombo=0x243;Checks.Is(UseOf(KeySnip).Combo==0x353,"Ctrl + C from a foreign profile is not taken over");opt.SnipCombo=0x353;
 
   // Real registration, with keys nobody has on the keyboard
-  opt.SnipCombo=0x780;opt.SwitchCombo=0x381;opt.MicCombo=0x782;shellEars=new ShellEars();ApplyKeys();
+  opt.SnipCombo=0x780;opt.SwitchCombo=0x381;opt.MicCombo=0x782;opt.AimCombo=0x787;shellEars=new ShellEars();ApplyKeys();
   var stranger=new Forms.NativeWindow();stranger.CreateHandle(new Forms.CreateParams());Func<int,bool> free=c=>{bool ok=RegisterHotKey(stranger.Handle,1,(uint)(c>>8),(uint)(c&255));if(ok)UnregisterHotKey(stranger.Handle,1);return ok;};
   Checks.Is(taken.Count==0&&!free(0x780)&&!free(0x381)&&!free(0x782)&&!free(0x781),"all of them work, and with Shift the windows go back");
   Checks.Is(KeyHint(KeySnip)==" (Ctrl + Alt + Shift + F17)","hints name the chosen keys");
@@ -771,6 +772,42 @@ partial class Luna{
 
   DropKeys();shellEars.Stop();shellEars=null;stranger.DestroyHandle();foreach(var b in bars){b.retired=true;b.Close();}
  }
+ public static void AimChecks(){
+  new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;opt=Profile.LoadOptions();opt.Hide=0;pins=Profile.LoadPins();
+  Checks.Is(opt.AimKey&&UseOf(KeyAim).Combo==0x350&&ComboName(0x350)=="Ctrl + Alt + P","the usual key is Ctrl + Alt + P");
+  // ---- pictures
+  var red=System.Drawing.Color.FromArgb(255,69,58);bool even=true,same=true,framed=true;var middles=new List<bool>();
+  var all=new System.Drawing.Bitmap(4*80,3*80);using(var g=System.Drawing.Graphics.FromImage(all)){g.Clear(System.Drawing.Color.FromArgb(120,140,110));
+   for(int shape=0;shape<4;shape++)for(int size=0;size<3;size++)foreach(double k in new[]{1,4/3.0,2}){
+    using(var b=Aim.Draw(shape,red,size,k)){int w=b.Width;even&=w%2==0&&b.Height==w;for(int y=0;y<w;y++)for(int x=0;x<w;x++){int a=b.GetPixel(x,y).ToArgb();same&=b.GetPixel(w-1-x,y).ToArgb()==a&&b.GetPixel(x,w-1-y).ToArgb()==a&&b.GetPixel(y,x).ToArgb()==a;if(x==0||y==0)framed&=b.GetPixel(x,y).A==0;}
+     if(size==1&&k==1)middles.Add(new[]{w/2-1,w/2}.All(x=>new[]{w/2-1,w/2}.All(y=>b.GetPixel(x,y).ToArgb()==red.ToArgb())));if(k>1.3&&k<1.4)g.DrawImageUnscaled(b,shape*80+40-w/2,size*80+40-w/2);}}}
+  all.Save(Paths.Data+"aims.png");all.Dispose();Checks.Is(even&&same&&framed,"every aim has an exact middle and the same sides, nothing is cut off");Checks.Is(middles.SequenceEqual(new[]{false,true,true,true}),"the cross leaves the target free, the others mark it");
+  using(var b=Aim.Draw(99,red,-7,1))Checks.Is(b.Width>4,"damaged settings still give an aim");
+  // ---- over a window
+  Func<int,int,int,int,Forms.Form> make=(x,y,w,h)=>{var f=new Quiet{FormBorderStyle=Forms.FormBorderStyle.None,StartPosition=Forms.FormStartPosition.Manual,ShowInTaskbar=false,Bounds=new System.Drawing.Rectangle(x,y,w,h),BackColor=System.Drawing.Color.FromArgb(40,60,50)};f.Show();return f;};
+  var area=Forms.Screen.PrimaryScreen.Bounds;var gameWin=make(area.Left+40,area.Top+60,300,200);var front=gameWin.Handle;var before=GetForegroundWindow();Aim.Pretend=()=>front;
+  Func<System.Drawing.Point> middle=()=>{RectI r;GetWindowRect(Aim.Handle,out r);return new System.Drawing.Point((r.x+r.r)/2,(r.y+r.b)/2);};
+  Hot(KeyAim);Checks.Is(Aim.On&&Aim.Seen&&IsWindowVisible(Aim.Handle)&&middle()==new System.Drawing.Point(area.Left+190,area.Top+160),"the key shows it in the middle of the window");
+  int ex=GetLong(Aim.Handle,-20);Checks.Is((ex&0x80800A8)==0x80800A8&&(ex&0x80000)!=0&&GetForegroundWindow()==before,"it lies above, lets the mouse through and takes no focus");
+  opt.AimShape=2;Aim.Restyle();Wait(150);try{var m=middle();using(var s=new System.Drawing.Bitmap(2,2))using(var g=System.Drawing.Graphics.FromImage(s)){g.CopyFromScreen(m.X-1,m.Y-1,0,0,s.Size);var c=s.GetPixel(0,0);Checks.Is(Math.Abs(c.R-255)<12&&Math.Abs(c.G-69)<12&&Math.Abs(c.B-58)<12,"it is really seen on the screen: "+c.R+","+c.G+","+c.B);}}catch(System.ComponentModel.Win32Exception){Console.WriteLine("skip  a hidden desktop has no picture to look at");}opt.AimShape=0;Aim.Restyle();
+  gameWin.Bounds=new System.Drawing.Rectangle(area.Left+100,area.Top+100,400,300);Checks.Is(Soon(()=>middle()==new System.Drawing.Point(area.Left+300,area.Top+250),1500),"it follows the window");
+  front=FindWindow("Progman",null);if(front==IntPtr.Zero)front=IntPtr.Zero;Aim.Look(false);Checks.Is(Aim.On&&!Aim.Seen,"on the desktop it steps aside");front=gameWin.Handle;Checks.Is(Soon(()=>Aim.Seen,1000),"and returns together with the game");
+  front=IntPtr.Zero;Aim.Look(false);Hot(KeyAim);var mon=Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;Checks.Is(Aim.Seen&&Math.Abs(middle().X-mon.Left-mon.Width/2)<2&&Math.Abs(middle().Y-mon.Top-mon.Height/2)<2,"called on the desktop it comes there, to be looked at");
+  front=gameWin.Handle;Aim.Look(false);Checks.Is(!Aim.Seen,"and does not wander into a window by itself");Hot(KeyAim);Checks.Is(Aim.Seen&&middle()==new System.Drawing.Point(area.Left+300,area.Top+250),"one press brings it into the game");
+  Hot(KeyAim);Checks.Is(!Aim.On&&Aim.Handle==IntPtr.Zero,"the next one puts it away");
+  Hot(KeyAim);gameWin.Close();front=IntPtr.Zero;Wait(1200);bool waits=Aim.On&&!Aim.Seen;Checks.Is(waits&&Soon(()=>!Aim.On,5000),"when the game is closed the aim ends, after a short wait");
+  front=IntPtr.Zero;Hot(KeyAim);opt.AimKey=false;ApplyKeys();Checks.Is(!Aim.On,"without its key it does not stay on the screen");opt.AimKey=true;
+  // ---- a game that has the screen to itself
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);opt.Island=true;gameWin=make(area.Left+40,area.Top+60,300,200);front=gameWin.Handle;
+  Hot(KeyAim);Wait(100);Checks.Is(Aim.Seen&&(bar.island==null||bar.island.Key!="aim"),"over an ordinary game nothing is said");Hot(KeyAim);
+  Aim.Alone=true;Hot(KeyAim);Checks.Is(Soon(()=>bar.island!=null&&bar.island.Shown&&bar.island.Key=="aim"&&bar.island.Text=="Игра закрывает прицел",2000),"a game that covers it is named as the reason");Wait(500);Save((FrameworkElement)bar.island.Content,"aim-shut.png");Hot(KeyAim);Aim.Alone=false;gameWin.Close();Checks.Is(!Aim.On,"the next press still puts it away");
+  // ---- settings
+  var st=studio=new Studio{ShowActivated=false,ShowInTaskbar=false,Left=-6000,Top=-6000,WindowStartupLocation=WindowStartupLocation.Manual};st.Closed+=delegate{studio=null;};st.page=5;st.Rebuild();st.Show();Wait(150);
+  Func<string,System.Windows.Controls.Button> button=n=>Parts<System.Windows.Controls.Button>(st).First(b=>b.Content as string==n);button("Круг").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(60);button("Крупный").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(80);
+  var kept=Options.Load(Paths.Data);Checks.Is(kept.AimShape==3&&kept.AimSize==2,"shape and size are chosen in the settings");Shot((FrameworkElement)st.Content,"aim-settings.png");st.Close();Wait(60);
+  foreach(var b in bars){b.retired=true;b.Close();}Aim.Pretend=null;
+ }
+ sealed class Quiet:Forms.Form{protected override bool ShowWithoutActivation{get{return true;}}}
  public static void EndureChecks(){
   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Endure(app);testing=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Speed=1;opt.Media=true;opt.Clock=true;opt.Primary=false;pins=Profile.LoadPins();
   // Small errors

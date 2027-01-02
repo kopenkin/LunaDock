@@ -60,7 +60,7 @@ partial class Luna{
   }
   void Wait(double ms){timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(ms);timer.Start();}
   public void Tell(string key,FrameworkElement picture,string title,string more,double level,double middle,Action onClick,List<string> files=null){
-   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick,Files=files};double stay=level>=0?1300:key.StartsWith("agent")||files!=null?6000:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
+   var act=new Act{Key=key,Face=picture,Text=title,Detail=more,Level=level,Click=onClick,Files=files};double stay=level>=0?1300:key.StartsWith("agent")||key=="aim"||files!=null?6000:2800;act.Until=DateTime.UtcNow.AddMilliseconds(stay);
    if(big!=null){if(key!=Key){act.Until=DateTime.UtcNow.AddSeconds(4);Beside1(act);}return;}
    if(before!=null&&before.Key==key)Beside1(null);
    else if(now!=null&&now.Key!=key&&now.Until>DateTime.UtcNow.AddMilliseconds(300)){var old=now;old.Until=DateTime.UtcNow.AddMilliseconds(stay+1700);face.Child=null;Beside1(old);}

@@ -185,7 +185,7 @@ partial class Luna{
  }
 
  // After the options were replaced as a whole.
- static void Follow(){FollowAgents();FollowArrivals();FollowDesk();}
+ static void Follow(){FollowAgents();FollowArrivals();FollowDesk();Aim.Restyle();}
  static void FollowDesk(){if(opt.Stacks)Desk.Start();else Desk.Stop();}
  static void SwitchDesk(bool on){opt.Stacks=on;Keep();FollowDesk();if(studio!=null)studio.Rebuild();}
  void PileMenu(string kind){

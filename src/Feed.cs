@@ -40,7 +40,7 @@ partial class Luna{
   bool known=tracked.Contains(h);
   if((code==0x8002||code==0x8018)&&!known)ToastShown(h);
   // A click on the dock takes the focus from the window in front for a moment. Its return is not a change of window.
-  if(code==3){Answered(h);if(h!=IntPtr.Zero&&h!=inFront){inFront=h;foreach(var b in bars){if(b.status!=null)b.status.Dismiss();if(!b.menu)b.CloseFolder();}}}
+  if(code==3){Aim.Look(false);Answered(h);if(h!=IntPtr.Zero&&h!=inFront){inFront=h;foreach(var b in bars){if(b.status!=null)b.status.Dismiss();if(!b.menu)b.CloseFolder();}}}
   switch(code){
    case 3:case 0x16:case 0x17:break;
    case 0x8001:case 0x8003:case 0x8017:if(!known)return;break;

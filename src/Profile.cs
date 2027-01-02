@@ -18,9 +18,11 @@ public class Options{
  // Look: Auto 1 follows Windows, 2 uses Tint. Accent 0 usual, 1 Windows, 2 cover, 3 AccentColor.
  public int Auto=0,Accent=0,Tiles=0,Mark=0,Speed=1,Snow=0,OtherSize=100,PeekSize=1,Icons=0,StackSide=0;public string Tint="#2B3A55",AccentColor="#AC98FF";
  public bool ActiveAccent=false,Labels=false,Divider=false,ClockSeconds=false,HideDate=false;
- public bool SnipKey=true,SwitchKey=true,MicKey=true,Shelf=true,Agents=false,Arrivals=true,Stacks=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
+ public bool SnipKey=true,SwitchKey=true,MicKey=true,AimKey=true,Shelf=true,Agents=false,Arrivals=true,Stacks=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
  // Combinations: Alt 1, Ctrl 2, Shift 4 in the upper byte, the key in the lower one.
- public int SnipCombo=0x353,SwitchCombo=0x1C0,MicCombo=0x358;
+ public int SnipCombo=0x353,SwitchCombo=0x1C0,MicCombo=0x358,AimCombo=0x350;
+ // The aim: 0 cross, 1 cross with a dot, 2 dot, 3 circle.
+ public int AimShape=0,AimSize=1;public string AimColor="#FF453A";
  // Order of the right block and what is hidden in it.
  public string Block="tray,usb,lang,net,snip,mic,sound,bell,clock,gear,desk",BlockHidden="";
  public int Round=65,Shade=29;

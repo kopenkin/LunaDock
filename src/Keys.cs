@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 partial class Luna{
  [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
  [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
- const int KeySnip=11,KeyAll=12,KeyBack=13,KeyMic=14,KeyTrial=19,KeyRescue=0x74C;
+ const int KeySnip=11,KeyAll=12,KeyBack=13,KeyMic=14,KeyAim=15,KeyTrial=19,KeyRescue=0x74C;
  static readonly HashSet<int> taken=new HashSet<int>();static string keysNow="";static bool keysAside;
 
  sealed class KeyUse{public int Id,Usual;public string Name;public Func<bool> On;public Action<bool> Turn;public Func<int> Read;public Action<int> Write;
@@ -20,7 +20,8 @@ partial class Luna{
  static readonly KeyUse[] KeyUses={
   new KeyUse{Id=KeySnip,Usual=0x353,Name="Снимок и текст с экрана",On=()=>opt.SnipKey,Turn=v=>opt.SnipKey=v,Read=()=>opt.SnipCombo,Write=c=>opt.SnipCombo=c},
   new KeyUse{Id=KeyAll,Usual=0x1C0,Name="Все окна карточками",On=()=>opt.SwitchKey,Turn=v=>opt.SwitchKey=v,Read=()=>opt.SwitchCombo,Write=c=>opt.SwitchCombo=c},
-  new KeyUse{Id=KeyMic,Usual=0x358,Name="Микрофон для всех программ",On=()=>opt.MicKey,Turn=v=>opt.MicKey=v,Read=()=>opt.MicCombo,Write=c=>opt.MicCombo=c}};
+  new KeyUse{Id=KeyMic,Usual=0x358,Name="Микрофон для всех программ",On=()=>opt.MicKey,Turn=v=>opt.MicKey=v,Read=()=>opt.MicCombo,Write=c=>opt.MicCombo=c},
+  new KeyUse{Id=KeyAim,Usual=0x350,Name="Прицел поверх игры",On=()=>opt.AimKey,Turn=v=>opt.AimKey=v,Read=()=>opt.AimCombo,Write=c=>opt.AimCombo=c}};
  static KeyUse UseOf(int id){return KeyUses.First(u=>u.Id==id);}
 
  static readonly Dictionary<int,string> keyNames=new Dictionary<int,string>{{0xC0,"Ё"},{0xBA,";"},{0xBB,"="},{0xBC,","},{0xBD,"-"},{0xBE,"."},{0xBF,"/"},{0xDB,"["},{0xDC,"\\"},{0xDD,"]"},{0xDE,"'"},{0xE2,"<"},
@@ -50,9 +51,11 @@ partial class Luna{
   if(!RegisterHotKey(shellEars.Handle,KeyTrial,(uint)(combo>>8)|0x4000,(uint)(combo&255)))return ComboName(combo)+" занято другой программой.";
   UnregisterHotKey(shellEars.Handle,KeyTrial);return null;}
 
- static void DropKeys(){foreach(int id in new[]{KeySnip,KeyAll,KeyBack,KeyMic})UnregisterHotKey(shellEars.Handle,id);}
+ static void DropKeys(){foreach(int id in new[]{KeySnip,KeyAll,KeyBack,KeyMic,KeyAim})UnregisterHotKey(shellEars.Handle,id);}
  // Only free combinations are used. A key of another program stays with that program.
  static void ApplyKeys(){
+  // Without its key nothing could dismiss the aim.
+  if(!opt.AimKey)Aim.Off();
   if(shellEars==null||keysAside)return;string want=String.Join("|",KeyUses.Select(u=>u.On()+" "+u.Combo));if(want==keysNow)return;keysNow=want;taken.Clear();DropKeys();
   Func<int,int,bool> ask=(id,combo)=>RegisterHotKey(shellEars.Handle,id,(uint)(combo>>8)|0x4000,(uint)(combo&255));
   foreach(var u in KeyUses)if(u.On()&&!ask(u.Id,u.Combo)){taken.Add(u.Id);Log.Write("key "+u.Id+" belongs to another program");}
@@ -61,7 +64,7 @@ partial class Luna{
  // While a new combination is awaited, the old ones must reach the window instead of doing their work.
  static void KeysAside(bool aside){
   if(keysAside==aside)return;keysAside=aside;if(shellEars==null)return;if(aside)DropKeys();else{keysNow="";ApplyKeys();}}
- static void Hot(int id){if(id==KeySnip)Snip.Start(Snip.Area);else if(id==KeyMic)SwitchMic();else if(id==KeyAll)AllWindows(true,1);else if(id==KeyBack)AllWindows(true,-1);}
+ static void Hot(int id){if(id==KeySnip)Snip.Start(Snip.Area);else if(id==KeyMic)SwitchMic();else if(id==KeyAim)Aim.Switch();else if(id==KeyAll)AllWindows(true,1);else if(id==KeyBack)AllWindows(true,-1);}
  static string KeyHint(int id){var u=UseOf(id);return u.On()&&!taken.Contains(id)?" ("+ComboName(u.Combo)+")":"";}
  // The keys that keep the cards open. Shift alone counts only when there is nothing else: it also turns the direction.
  static int HoldOf(int combo){int mods=combo>>8;return (mods&3)!=0?mods&3:mods&4;}

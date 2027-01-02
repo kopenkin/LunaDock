@@ -104,7 +104,7 @@ partial class Luna{
  DockPanel.SetDock(clip,Dock.Top);grid.Children.Add(clip);
  tabs.Margin=new Thickness(0,16,0,15);DockPanel.SetDock(tabs,Dock.Top);grid.Children.Add(tabs);
  var bottom=new DockPanel{Height=36,Margin=new Thickness(0,10,0,0)};
- var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve,SnipCombo=opt.SnipCombo,SwitchCombo=opt.SwitchCombo,MicCombo=opt.MicCombo};Keep();Follow();Refresh(true);Rebuild();},false,122);
+ var reset=Btn("Сбросить вид",delegate{opt=new Options{Replace=opt.Replace,Reserve=opt.Reserve,SnipCombo=opt.SnipCombo,SwitchCombo=opt.SwitchCombo,MicCombo=opt.MicCombo,AimCombo=opt.AimCombo};Keep();Follow();Refresh(true);Rebuild();},false,122);
  reset.ToolTip="Вернуть исходный вид и поведение, сохранив приложения и сочетания клавиш";bottom.Children.Add(reset);
  var done=Btn("Готово",Close,true,110);DockPanel.SetDock(done,Dock.Right);bottom.Children.Add(done);
  var auto=Label("Изменения сохраняются сразу",12,muted);auto.HorizontalAlignment=HorizontalAlignment.Center;bottom.Children.Add(auto);
@@ -292,7 +292,7 @@ partial class Luna{
    bool on=Status.Visible(id);line.Children.Add(Btn(on?"Вкл":"Выкл",()=>{if(id=="bell"){opt.Bell=!on;if(opt.Bell)Notices.Start();}var h=(opt.BlockHidden??"").Split(',').Where(x=>x.Length>0&&x!=id).ToList();if(on&&id!="bell")h.Add(id);opt.BlockHidden=String.Join(",",h);Change(true);Rebuild();},on,70));Row(names[id],line);}
  }
  void TrickPage(){
-  KeyRows();Head("Возможности");
+  KeyRows();AimRows();Head("Возможности");
   Toggle("Всплывающая капсула над доком",opt.Island,n=>opt.Island=n);
   Toggle("Сигнал, когда Claude или Codex закончил",opt.Agents,n=>{opt.Agents=n;FollowAgents();});
   Toggle("Полка: появляется, когда тянете файлы на док",opt.Shelf,n=>opt.Shelf=n);

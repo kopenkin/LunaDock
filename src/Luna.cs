@@ -91,7 +91,7 @@ partial class Luna:Window{
     }));
     app.Run();
    }catch(Exception ex){Log.Write("stopped by an error: "+ex);Environment.ExitCode=Fallen;}
-   finally{Desk.Stop();Unlisten();StopMotion();Release();if(pulse!=null)pulse.Dispose();}
+   finally{Aim.Off();Desk.Stop();Unlisten();StopMotion();Release();if(pulse!=null)pulse.Dispose();}
   }
  }
  static int beat;
