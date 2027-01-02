@@ -62,7 +62,7 @@ partial class Luna{
    Ask(0);}
   public static void Stop(){
    if(ears==null)return;turn++;foreach(var e in ears)e.Dispose();ears=null;if(window!=null){window.Over=true;window.Close();window=null;}DeskIcons.GiveBack();pictures.Clear();wanted.Clear();misses.Clear();}
-  static void Ask(int wait){
+  public static void Ask(int wait){
    if(Interlocked.Exchange(ref asked,1)==1)return;int mine=turn;
    ThreadPool.QueueUserWorkItem(delegate{
     Thread.Sleep(wait);Interlocked.Exchange(ref asked,0);var next=Sort(Read());
@@ -96,10 +96,10 @@ partial class Luna{
   const double CellW=112,CellH=124,Edge=10,Above=46;
   [StructLayout(LayoutKind.Sequential)]struct Position{public IntPtr h,after;public int x,y,w,l,flags;}
   readonly Canvas canvas=new Canvas();public bool Over,Gone;public readonly Spot Spot=new Spot();
-  Popup open;string openKind;DispatcherTimer care;Action redraw;FrameworkElement openCell;DateTime clicked;
+  Popup open;string openKind;DispatcherTimer care;Action redraw;FrameworkElement openCell;DateTime clicked,drawn;readonly HashSet<string> leaving=new HashSet<string>();
   readonly List<KeyValuePair<Image,Desk.Thing>> shown=new List<KeyValuePair<Image,Desk.Thing>>();
 #if TEST
-  public List<Border> Cells=new List<Border>();public Popup Opened{get{return open;}}public int Files;
+  public List<Border> Cells=new List<Border>();public Popup Opened{get{return open;}}public int Files;public DateTime Drawn{set{drawn=value;}}
 #endif
   public DeskWindow(IntPtr desk){
    Title="Luna Dock · Рабочий стол";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;WindowStartupLocation=WindowStartupLocation.Manual;Focusable=false;
@@ -155,6 +155,12 @@ partial class Luna{
    return cell;}
 
   public void ClosePile(){if(open==null)return;var p=open;open=null;redraw=null;paintOpen=null;openKind=null;openCell=null;if(care!=null)care.Stop();Conceal(p);}
+  // The cross of a file. Another file may have just come under the pointer, so a click right after that is not for it.
+  void Discard(string path){
+   if((DateTime.UtcNow-drawn).TotalMilliseconds<400||!leaving.Add(path))return;if(redraw!=null)redraw();
+   // Kept by the user or held by a program, the file is shown as before.
+   ToBin(new[]{path},()=>{leaving.Remove(path);Desk.Ask(0);});}
+  static string Farewell(string path){string e=System.IO.Path.GetExtension(path).ToLowerInvariant();return e==".lnk"||e==".url"||e==".appref-ms"?"Удалить ярлык в корзину. Сама программа останется":"Удалить в корзину";}
   // One pile laid out: everything in it with names, newest first.
   public void Toggle(string kind,FrameworkElement cell){
    bool same=openKind==kind;ClosePile();if(same)return;var host=bars.FirstOrDefault();if(host==null)return;
@@ -166,8 +172,8 @@ partial class Luna{
    var popup=new Popup{AllowsTransparency=true,StaysOpen=true,Child=box,Placement=PlacementMode.AbsolutePoint};open=popup;openKind=kind;openCell=cell;
    var pictures=new List<KeyValuePair<Image,Desk.Thing>>();Action paint=()=>{foreach(var s in pictures){var b=Desk.Picture(s.Value);if(b!=null&&s.Key.Source!=b)s.Key.Source=b;}};paintOpen=paint;
    redraw=()=>{
-    var pile=Desk.Now.FirstOrDefault(p=>p.Kind==kind);if(pile==null)return;grid.Children.Clear();pictures.Clear();int n=pile.Things.Count,columns=Math.Max(3,Math.Min(6,(int)Math.Ceiling(Math.Sqrt(n*1.4))));grid.Width=columns*wide+12;count.Text=n.ToString();
-    foreach(var thing in pile.Things){var t=thing;Image i;grid.Children.Add(host.FileCell(t.Path,t.Name,wide,ink,soft,out i,null,()=>{ClosePile();Luna.Run(t.Path);},()=>{host.FileMenu(t.Path,t.Name);},false));pictures.Add(new KeyValuePair<Image,Desk.Thing>(i,t));}
+    var pile=Desk.Now.FirstOrDefault(p=>p.Kind==kind);if(pile==null)return;grid.Children.Clear();pictures.Clear();drawn=DateTime.UtcNow;int n=pile.Things.Count,columns=Math.Max(3,Math.Min(6,(int)Math.Ceiling(Math.Sqrt(n*1.4))));grid.Width=columns*wide+12;count.Text=n.ToString();
+    foreach(var thing in pile.Things){var t=thing;Image i;var c=host.FileCell(t.Path,t.Name,wide,ink,soft,out i,()=>Discard(t.Path),()=>{ClosePile();Luna.Run(t.Path);},()=>{host.FileMenu(t.Path,t.Name);},false,t.Folder?"Удалить папку в корзину":Farewell(t.Path));if(leaving.Contains(t.Path)){c.Opacity=.3;c.IsHitTestVisible=false;}grid.Children.Add(c);pictures.Add(new KeyValuePair<Image,Desk.Thing>(i,t));}
     paint();Desk.Load(pile.Things,Fill);
     box.Measure(new Size(1200,1200));double w=box.DesiredSize.Width,h=box.DesiredSize.Height;
     popup.HorizontalOffset=left?x0+cellWide+8:x0-w-8;popup.VerticalOffset=Math.Max(area.Top/scale+8,Math.Min(y0,area.Bottom/scale-h-8));};

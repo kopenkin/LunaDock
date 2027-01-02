@@ -125,15 +125,17 @@ partial class Luna{
   return FileCell(file,name,width,ink,soft,out picture,()=>Shelf.Remove(new[]{file}),()=>{CloseFolder();Run(file);},()=>{
    NewMenu();AddHeading(name);Add("Открыть",()=>{CloseFolder();Run(file);},"\uE8A7");Add("Показать в папке",()=>{CloseFolder();Run("explorer.exe","/select,\""+file+"\"");},"\uE838");Add("Убрать с полки",()=>Shelf.Remove(new[]{file}),"\uE77A");popup.IsOpen=true;},true);}
  // A file with its picture and name. It can be clicked, pulled out and, where it makes sense, taken off.
- Border FileCell(string path,string title,double width,string ink,string soft,out Image picture,Action remove,Action click,Action menuFor,bool shelf){
+ Border FileCell(string path,string title,double width,string ink,string soft,out Image picture,Action remove,Action click,Action menuFor,bool shelf,string takes="Убрать с полки"){
   string file=path,name=title;
   var cell=Box(13,Brushes.Transparent);cell.Width=width;cell.Height=100;cell.Cursor=Cursors.Hand;cell.ToolTip=file;AutomationProperties.SetName(cell,name);
   var layers=new Grid();cell.Child=layers;var stack=new StackPanel{Margin=new Thickness(5,8,5,0)};layers.Children.Add(stack);
   picture=new Image{Width=50,Height=50,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly};RenderOptions.SetBitmapScalingMode(picture,BitmapScalingMode.HighQuality);stack.Children.Add(picture);
   var text=Label(name,11.5,ink);text.TextAlignment=TextAlignment.Center;text.TextWrapping=TextWrapping.Wrap;text.TextTrimming=TextTrimming.CharacterEllipsis;text.MaxHeight=31;text.Margin=new Thickness(0,6,0,0);stack.Children.Add(text);
   Border cross=null;if(remove!=null){
-   cross=Box(10,Paint(opt.Theme==1?"#E3E8F3":"#4A4C5C"));cross.Width=cross.Height=20;cross.HorizontalAlignment=HorizontalAlignment.Right;cross.VerticalAlignment=VerticalAlignment.Top;cross.Margin=new Thickness(0,4,6,0);cross.Opacity=0;cross.ToolTip="Убрать с полки";var x=Symbol("\uE711",9,ink);x.VerticalAlignment=VerticalAlignment.Center;cross.Child=x;layers.Children.Add(cross);
-   cross.MouseLeftButtonDown+=(o,e)=>{e.Handled=true;};cross.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;remove();};}
+   cross=Box(10,Paint(opt.Theme==1?"#E3E8F3":"#4A4C5C"));cross.Width=cross.Height=20;cross.HorizontalAlignment=HorizontalAlignment.Right;cross.VerticalAlignment=VerticalAlignment.Top;cross.Margin=new Thickness(0,4,6,0);cross.Opacity=0;cross.ToolTip=takes;AutomationProperties.SetName(cross,takes);var x=Symbol("\uE711",9,ink);x.VerticalAlignment=VerticalAlignment.Center;cross.Child=x;layers.Children.Add(cross);
+   // Only a press that also began on the cross counts. Where the file itself goes, the cross turns red.
+   bool held=false;cross.MouseLeftButtonDown+=(o,e)=>{e.Handled=true;held=true;};cross.MouseLeftButtonUp+=(o,e)=>{e.Handled=true;if(held)remove();held=false;};
+   var calm=cross.Background;cross.MouseEnter+=delegate{if(shelf)return;cross.Background=Paint("#E5484D");x.Foreground=Brushes.White;};cross.MouseLeave+=delegate{held=false;cross.Background=calm;x.Foreground=Paint(ink);};}
   cell.MouseEnter+=delegate{cell.Background=Paint(soft);if(cross!=null)cross.Opacity=1;};cell.MouseLeave+=delegate{cell.Background=Brushes.Transparent;if(cross!=null)cross.Opacity=0;};
   Pullable(cell,()=>new List<string>{file},click,shelf);
   cell.MouseRightButtonUp+=(o,e)=>{e.Handled=true;menuFor();};

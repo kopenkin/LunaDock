@@ -40,8 +40,9 @@ partial class Luna{
   At(art,Shape("F0 M25,43 H75 L71,79 Q70,85 64,85 H36 Q30,85 29,79 Z M39,51 L41,77 H45 L43,51 Z M57,51 L55,77 H59 L61,51 Z",ink),0,0);
  }
  // To the bin, never past it: Windows warns by itself about files that do not fit.
- static void ToBin(string[] files){
-  var t=new Thread(delegate(){var op=new FileOperation{what=3,from=String.Join("\0",files)+"\0\0",flags=0x4040};int r=SHFileOperation(ref op);if(r!=0&&!op.aborted)Log.Write("bin: code "+r);});t.SetApartmentState(ApartmentState.STA);t.Start();}
+ static void ToBin(string[] files,Action done=null){
+  var ui=Dispatcher.CurrentDispatcher;
+  var t=new Thread(delegate(){var op=new FileOperation{what=3,from=String.Join("\0",files)+"\0\0",flags=0x4040};int r=SHFileOperation(ref op);if(r!=0&&!op.aborted)Log.Write("bin: code "+r);if(done!=null)ui.BeginInvoke(done);});t.SetApartmentState(ApartmentState.STA);t.Start();}
  void BinMenu(){
   AddHeading(binFull?"Корзина":"Корзина пуста");Add("Открыть",()=>Launch(BinTile),"\uE8A7");
   // Windows asks before it deletes.
