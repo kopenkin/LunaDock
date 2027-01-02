@@ -14,7 +14,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 
-// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|keys|aim|motion|more|endure|dock --profile <empty folder>
+// Checks.exe guard1|guard2|guard3|guard4|profile|toasts|sound|monitors|windows|media|extras|apps|agents|shelf|stacks|update|fresh|looks|keys|aim|gaps|motion|more|endure|dock --profile <empty folder>
 // Everything runs in a separate profile. The guard works on stand-in windows, not on the real taskbar.
 class Checks{
  static int failed;
@@ -42,6 +42,7 @@ class Checks{
    if(args[0]=="more")Luna.MoreChecks();
    if(args[0]=="keys")Luna.KeyChecks();
    if(args[0]=="aim")Luna.AimChecks();
+   if(args[0]=="gaps")Luna.GapChecks();
    if(args[0]=="endure")Luna.EndureChecks();
    if(args[0]=="toasts")Luna.ToastChecks();
    if(args[0]=="dock")Luna.DockChecks();
@@ -806,6 +807,57 @@ partial class Luna{
   Func<string,System.Windows.Controls.Button> button=n=>Parts<System.Windows.Controls.Button>(st).First(b=>b.Content as string==n);button("Круг").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(60);button("Крупный").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(80);
   var kept=Options.Load(Paths.Data);Checks.Is(kept.AimShape==3&&kept.AimSize==2,"shape and size are chosen in the settings");Shot((FrameworkElement)st.Content,"aim-settings.png");st.Close();Wait(60);
   foreach(var b in bars){b.retired=true;b.Close();}Aim.Pretend=null;
+ }
+ public static void GapChecks(){
+  still=true;new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};testing=true;binInTests=true;opt=Profile.LoadOptions();opt.Hide=0;opt.Clock=true;opt.Split=false;OwnIcons.Forget();pins=Profile.LoadPins();int icons=pins.Count;
+  var bar=new Luna(Forms.Screen.PrimaryScreen);bar.Opacity=0;bars.Add(bar);bar.Show();bar.Place();Wait(200);layout=Layout();
+  Func<int,double> middle=i=>{var e=bar.buttons[i];return System.Windows.Controls.Canvas.GetLeft(e)+e.Width/2;};Func<bool> even=()=>Enumerable.Range(0,bar.items.Count-1).All(i=>Math.Abs(middle(i+1)-middle(i)-bar.step)<.01);
+  Checks.Is(even(),"without gaps all places are the same");double width=bar.panels[0].Width,step=bar.step;
+  Action<string> photo=name=>{Wait(60);bar.Draw();var a=new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.Width,(int)bar.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);a.Render(bar.canvas);double from=Math.Max(0,bar.start-14);var c=new System.Windows.Controls.Canvas{Width=Math.Min(bar.Width,bar.span+28),Height=bar.ph+24,Background=Fade("#6B5BB8","#E79AA0"),ClipToBounds=true};At(c,new System.Windows.Controls.Image{Source=a},-from,-bar.edge+12);Save(c,name);};
+  AddGap(false,2);AddGap(true,5);Soon(()=>bar.items.Count==icons+PinOffset+3,2000);Wait(100);int gap=PinOffset+2,line=PinOffset+5;
+  Checks.Is(IsGap(bar.items[gap])&&!IsLine(bar.items[gap])&&IsLine(bar.items[line])&&pins.Count==icons+2&&PinnedIcons==icons,"an empty place and a line stand among the icons and are not counted as icons");
+  Checks.Is(Math.Abs(middle(gap+1)-middle(gap-1)-bar.step*1.5)<.01&&Math.Abs(middle(line+1)-middle(line-1)-bar.step*1.5)<.01,"each takes half the room of an icon: "+((middle(gap+1)-middle(gap-1))/bar.step).ToString("0.00"));
+  Checks.Is(Math.Abs(bar.step-step)>.01||Math.Abs(bar.panels[0].Width-width-step)<.01,"the panel grows by both");
+  Checks.Is(bar.buttons[gap].Width<bar.icon*.75&&Math.Abs(bar.buttons[gap].Height-bar.icon)<.01,"they can be taken by the hand over the full height of an icon");photo("gaps.png");
+  var stored=Profile.LoadPins();Checks.Is(stored.Count==pins.Count&&IsGap(stored[2])&&IsLine(stored[5])&&stored[5][0]=="Разделитель","they are stored");pins=stored;dirty=true;Refresh();Wait(100);
+  // ---- clicks and menus
+  int opened=Forms.Application.OpenForms.Count;bar.SelectTask(pins[2],bar.buttons[gap]);Checks.Is(bar.folder==null&&!Accepts(pins[2],new[]{"C:\\a.txt"})&&bar.buttons[gap].ToolTip==null,"a click and a file do nothing there");
+  Func<string[],List<string>> menu=p=>{bar.Menu(p);var l=bar.popup.Items.OfType<System.Windows.Controls.MenuItem>().Select(i=>i.Header as string).ToList();Wait(60);return l;};Action<string> press=n=>{bar.popup.Items.OfType<System.Windows.Controls.MenuItem>().First(i=>(i.Header as string)==n).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));bar.popup.IsOpen=false;Wait(150);};
+  var own1=menu(pins[2]);Checks.Is(own1.Contains("Сделать разделителем")&&own1.Contains("Убрать")&&!own1.Contains("Открыть"),"the menu of an empty place: "+String.Join(", ",own1));press("Сделать разделителем");Checks.Is(IsLine(pins[2])&&IsLine(bar.items[gap]),"it turns into a line");menu(pins[2]);press("Убрать");Checks.Is(pins.Count==icons+1&&!IsGap(pins[2]),"and goes");
+  var app=pins[0];Checks.Is(menu(app).Contains("Разделитель справа"),"an icon offers both");press("Пропуск справа");Checks.Is(IsGap(pins[1])&&pins[0]==app,"an empty place comes to the right of the icon");
+  Checks.Is(bar.PlaceAt(-100)==0&&bar.PlaceAt(99999)==pins.Count&&bar.PlaceAt(bar.Base(PinOffset+2)+1)==3&&menu(null).Any(x=>x=="Пропуск здесь"),"and the free part of the dock puts it where the pointer is");bar.popup.IsOpen=false;Wait(60);
+  // ---- carrying
+  int k=PinOffset+1;var held=bar.items[k];bar.grab=held;bar.dragging=true;double was=middle(k+1);bar.Pull(held,new Vector(bar.step*1.1,0));Wait(500);Checks.Is(bar.Along(k)==k+1&&Math.Abs(was-middle(k+1)-bar.step/2)<.5,"an icon makes room for half a place: "+((was-middle(k+1))/bar.step).ToString("0.00"));
+  double lands=bar.Landing(k,k+1);bar.Release(held,bar.buttons[k]);bar.grab=null;bar.dragging=false;pins.RemoveAt(1);pins.Insert(2,held);dirty=true;Refresh();Wait(600);Checks.Is(bar.items[k+1]==held&&Math.Abs(bar.Base(k+1)-lands)<.01,"it lands exactly where the place was shown");
+  int big=PinOffset+1;held=bar.items[big];bar.grab=held;bar.dragging=true;was=middle(big+1);bar.Pull(held,new Vector(bar.step*.6,0));Wait(500);Checks.Is(bar.Along(big)==big+1&&Math.Abs(was-middle(big+1)-bar.step)<.5,"an empty place makes room for a whole icon");bar.Release(held,bar.buttons[big]);bar.grab=null;bar.dragging=false;Wait(600);
+  // ---- limits, other looks
+  while(GapsLeft)pins.Add(NewGap(true));int most=pins.Count;AddGap(true,0);Checks.Is(pins.Count==most&&pins.Count(IsGap)==GapLimit&&!menu(pins[0]).Any(x=>x!=null&&x.StartsWith("Разделитель")),"not more than "+GapLimit);bar.popup.IsOpen=false;pins.RemoveRange(icons+2,most-icons-2);
+  foreach(int side in new[]{1,2,3,0}){opt.Edge=side;Refresh(true);Wait(120);}Checks.Is(bar.items.Count==bar.buttons.Count&&bar.places.Last()==icons+PinOffset+1+.5*pins.Count(IsGap),"every edge of the screen takes them");
+  opt.Edge=2;Refresh(true);Wait(80);{var c=new System.Windows.Controls.Canvas{Width=150,Height=420,Background=Fade("#6B5BB8","#E79AA0"),ClipToBounds=true};var a=new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.Width,(int)bar.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);a.Render(bar.canvas);At(c,new System.Windows.Controls.Image{Source=a},0,20-bar.start);Save(c,"gaps-left.png");}opt.Edge=0;
+  opt.Split=true;opt.Labels=true;opt.Magnify=true;Refresh(true);Wait(80);bar.Draw();photo("gaps-split.png");Checks.Is(bar.panels.Count>1&&bar.captions.Count==bar.items.Count,"islands, names and magnifying work with them");opt.Split=opt.Labels=opt.Magnify=false;
+  // ---- settings
+  var st=studio=new Studio{ShowActivated=false,ShowInTaskbar=false,Left=-6000,Top=-6000,WindowStartupLocation=WindowStartupLocation.Manual};st.Closed+=delegate{studio=null;};st.page=2;st.Rebuild();st.Show();Wait(150);int had=pins.Count;
+  Func<string,System.Windows.Controls.Button> button=n=>Parts<System.Windows.Controls.Button>(st).First(b=>b.Content as string==n);button("+ Разделитель").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));Wait(250);Checks.Is(pins.Count==had+1&&IsLine(pins.Last()),"the settings add one as well");Shot((FrameworkElement)st.Content,"gaps-settings.png");
+
+  // ---- icon packs
+  string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);Func<string,string[]> dir=f=>new[]{"x",f,f,"-"};
+  Checks.Is(Packs.KindOf(dir(home+@"\Downloads"))=="downloads"&&Packs.KindOf(dir(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)))=="pictures"&&Packs.KindOf(dir(Environment.SystemDirectory))=="folder"&&Packs.KindOf(StartTile)==null&&Packs.KindOf(dir(Environment.SystemDirectory+@"\notepad.exe"))==null,"folders are told apart, programs keep their own icons");
+  var look=new System.Windows.Controls.StackPanel{Background=Paint("#3A3C4C")};var all=new[]{dir(Environment.GetFolderPath(Environment.SpecialFolder.Windows)+@"\explorer.exe"),dir(home+@"\Downloads"),dir(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),dir(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),dir(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),dir(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),dir(Environment.SystemDirectory),AppsTile()};
+  bool found=true,apart=true;foreach(int tiles in new[]{2,0,1})foreach(int theme in new[]{0,1})for(int pack=0;pack<3;pack++){opt.Tiles=tiles;opt.Theme=theme;opt.IconPack=pack;var row=new System.Windows.Controls.StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,Background=Paint(theme==1?"#DDE3F0":"#3A3C4C")};
+   binFull=false;var empty=Packs.Of(BinTile);row.Children.Add(Tile(BinTile,64));binFull=true;var full=Packs.Of(BinTile);row.Children.Add(Tile(BinTile,64));binFull=false;if(pack==0)found&=empty==null;else{found&=empty!=null&&full!=null&&all.All(p=>Packs.Of(p)!=null);apart&=empty!=full;}foreach(var p in all)row.Children.Add(Tile(p,64));foreach(FrameworkElement e in row.Children)e.Margin=new Thickness(5);look.Children.Add(row);}
+  Save(look,"packs.png");Checks.Is(found&&apart,"both official sets have every picture, a full bin differs from an empty one");
+  opt.IconPack=7;Checks.Is(Packs.Of(BinTile)==null,"an unknown set means the drawn one");opt.Tiles=0;opt.Theme=0;opt.IconPack=0;st.page=0;st.Rebuild();Wait(60);Func<string,System.Windows.Controls.Border> card=n=>Parts<System.Windows.Controls.Border>(st).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Пак "+n);Action<string> choose=n=>{card(n).RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});Wait(200);};
+  choose("3D");Checks.Is(opt.IconPack==2&&Options.Load(Paths.Data).IconPack==2,"the set is chosen in the settings");
+  string mine=Paths.Data+"mine.png";{var v=new System.Windows.Media.DrawingVisual();using(var d=v.RenderOpen())d.DrawEllipse(Paint("#FF2D55"),null,new Point(64,64),60,60);var r=new RenderTargetBitmap(128,128,96,96,System.Windows.Media.PixelFormats.Pbgra32);r.Render(v);var e=new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(r));using(var s=File.Create(mine))e.Save(s);}
+  choose("Мой");OwnIcons.Set(BinTile,mine);var hand=OwnIcons.Of(BinTile);choose("Windows");Checks.Is(opt.IconPack==1&&Packs.Of(BinTile)!=null&&OwnIcons.Of(BinTile)==hand,"another set covers a picture chosen by hand and does not touch it");
+  opt.Tiles=2;st.Rebuild();Wait(60);((System.Windows.Controls.ScrollViewer)Parts<System.Windows.Controls.ScrollViewer>(st).First()).ScrollToVerticalOffset(430);Wait(80);Shot((FrameworkElement)st.Content,"packs-settings.png");opt.Tiles=0;
+  choose("Мой");Checks.Is(Packs.Of(BinTile)==null&&OwnIcons.Of(BinTile)==hand,"and it is back with the set of the user");
+  {opt.Tiles=2;Func<FrameworkElement,int[]> pixels=e=>{e.Measure(new Size(64,64));e.Arrange(new Rect(0,0,64,64));e.UpdateLayout();var r=new RenderTargetBitmap(64,64,96,96,System.Windows.Media.PixelFormats.Pbgra32);r.Render(e);var px=new int[4096];r.CopyPixels(px,256,0);return px;};
+   // How much of the middle differs from a tile with nothing on it.
+   Func<string[],int> drawn=p=>{var blank=Box(14.7,Faces.Dark?Faces.Night:Faces.Day);blank.Width=blank.Height=64;var x=pixels(blank);var y=pixels(Tile(p,64));return Enumerable.Range(0,4096).Count(i=>i%64>9&&i%64<54&&i/64>9&&i/64<54&&Enumerable.Range(0,3).Sum(c=>Math.Abs((x[i]>>c*8&255)-(y[i]>>c*8&255)))>24);};
+   opt.Icons=2;int one=drawn(BinTile);Checks.Is(one>900,"a picture of one colour does not vanish on a dark phone tile: "+one);int least=4096;foreach(int pack in new[]{1,2})foreach(int icons1 in new[]{1,2}){opt.IconPack=pack;opt.Icons=icons1;foreach(var p in all.Concat(new[]{BinTile}))least=Math.Min(least,drawn(p));}Checks.Is(least>350,"nor does any picture of the sets: "+least);opt.Tiles=opt.Icons=opt.IconPack=0;}
+  OwnIcons.Remove(BinTile);st.Close();Wait(60);
+  foreach(var b in bars){b.retired=true;b.Close();}
  }
  sealed class Quiet:Forms.Form{protected override bool ShowWithoutActivation{get{return true;}}}
  public static void EndureChecks(){

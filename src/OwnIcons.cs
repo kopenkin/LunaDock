@@ -40,7 +40,8 @@ partial class Luna{
  void AddIconItems(string[] p){
   Add("Сменить значок…",()=>{
    var d=new Microsoft.Win32.OpenFileDialog{Title="Картинка для «"+p[0]+"»",Filter="Картинки, программы и ярлыки|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.exe;*.lnk",DereferenceLinks=false};if(d.ShowDialog()!=true)return;
-   try{OwnIcons.Set(p,d.FileName);Refresh(true);if(studio!=null)studio.Rebuild();}catch(Exception ex){MessageBox.Show(ex is InvalidDataException?ex.Message:"Не удалось открыть картинку.","Luna Dock");}},"\uE91B");
-  if(OwnIcons.Has(p))Add("Вернуть обычный значок",()=>{OwnIcons.Remove(p);Refresh(true);if(studio!=null)studio.Rebuild();},"\uE7A7");
+   // The picture belongs to the set of the user, and that set is shown again. The other sets stay as they are.
+   try{OwnIcons.Set(p,d.FileName);if(Packs.Of(p)!=null){opt.IconPack=0;Keep();}Refresh(true);if(studio!=null)studio.Rebuild();}catch(Exception ex){MessageBox.Show(ex is InvalidDataException?ex.Message:"Не удалось открыть картинку.","Luna Dock");}},"\uE91B");
+  if(OwnIcons.Has(p)&&Packs.Of(p)==null)Add("Вернуть обычный значок",()=>{OwnIcons.Remove(p);Refresh(true);if(studio!=null)studio.Rebuild();},"\uE7A7");
  }
 }

@@ -63,7 +63,7 @@ partial class Luna{
  SetForegroundWindow(h);
  }
  void SelectTask(string[] p,FrameworkElement tile){
- if(p==StartTile){Combo(0x11,0x1B);return;}if(IsShelf(p)&&Shelf.Now.Count==0)return;if(IsGroup(p)||IsApps(p)||IsShelf(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
+ if(IsGap(p))return;if(p==StartTile){Combo(0x11,0x1B);return;}if(IsShelf(p)&&Shelf.Now.Count==0)return;if(IsGroup(p)||IsApps(p)||IsShelf(p)){OpenFolder(p,tile);return;}if(IsBin(p)){Launch(p);return;}IntPtr h;
  if(running.TryGetValue(NameFor(p),out h)&&IsWindow(h)){
  var foreground=GetForegroundWindow();List<IntPtr> group;
  if(windows.TryGetValue(NameFor(p),out group)){
@@ -86,7 +86,7 @@ partial class Luna{
  hover=item;string name=NameFor(item);
  // From one open program to the next the thumbnails follow almost at once.
  if(windows.ContainsKey(name)){tile.ToolTip=null;hoverTimer.Stop();if(peek!=null&&peek.AppName==name)return;hoverTimer.Interval=TimeSpan.FromMilliseconds(peek!=null?90:430);hoverTimer.Start();}
- else{ClosePeek();if(opt.Tips)tile.ToolTip=item[0];}};
+ else{ClosePeek();if(opt.Tips&&!IsGap(item))tile.ToolTip=item[0];}};
  tile.MouseLeave+=delegate{if(hover==item){hover=null;hoverTimer.Stop();}};
  tile.MouseLeftButtonDown+=(o,e)=>{
  ClosePeek();Land(tile);grab=item;origin=e.GetPosition(this);tile.CaptureMouse();e.Handled=true;};
@@ -98,7 +98,7 @@ partial class Luna{
  dragging=true;Panel.SetZIndex(tile,3);tile.Opacity=.86;tile.RenderTransform=new TranslateTransform(d.X,d.Y);Pull(item,d);};
  tile.MouseLeftButtonUp+=(o,e)=>{
  if(grab!=item)return;
- bool moved=dragging;int here=items.IndexOf(item),to=moved&&here>=0?Along(Pulled(here)):here;bool into=moved&&here>=0&&OverFolder(here,to);
+ bool moved=dragging;int here=items.IndexOf(item),to=moved&&here>=0?Along(here):here;bool into=moved&&here>=0&&OverFolder(here,to);
  tile.ReleaseMouseCapture();if(!moved){if(item!=StartTile||tile.IsMouseOver)SelectTask(item,tile);return;}
  int from=pins.IndexOf(item);to-=PinOffset;
  // The middle of a folder takes the icon in, its edges only move it.

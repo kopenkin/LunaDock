@@ -198,7 +198,7 @@ partial class Luna:Window{
   foreach(var p in next){
    int i=items.IndexOf(p);
    if(i>=0){newButtons.Add(buttons[i]);newDots.Add(dots[i]);continue;}
-   var tile=Tile(p,50,true);tile.Cursor=Cursors.Hand;if(opt.Tips)tile.ToolTip=p[0];
+   var tile=Tile(p,50,true);tile.Cursor=Cursors.Hand;if(opt.Tips&&!IsGap(p))tile.ToolTip=p[0];
    ToolTipService.SetInitialShowDelay(tile,300);ToolTipService.SetPlacement(tile,System.Windows.Controls.Primitives.PlacementMode.Mouse);
    Bind(tile,p);canvas.Children.Add(tile);newButtons.Add(tile);
    var dot=Box(3,null);Shape(dot,DotColor);dot.Width=dot.Height=4;dot.IsHitTestVisible=false;dot.Opacity=0;canvas.Children.Add(dot);newDots.Add(dot);
@@ -217,7 +217,7 @@ partial class Luna:Window{
  static void Pin(string[] paths){
   bool changed=false;
   foreach(string f in paths){
-   if(pins.Count>=Profile.Limit||Profile.Contains(pins,f))continue;
+   if(PinnedIcons>=Profile.Limit||Profile.Contains(pins,f))continue;
    bool folder=Directory.Exists(f);
    if(!folder&&!new[]{".lnk",".exe",".url"}.Contains(Path.GetExtension(f).ToLowerInvariant()))continue;
    string name="-";
@@ -236,14 +236,14 @@ partial class Luna:Window{
  void Captions(){
   foreach(var p in items){
    TextBlock t;bool have=captions.TryGetValue(p,out t);if(below==0){if(have){canvas.Children.Remove(t);captions.Remove(p);}continue;}
-   if(have)continue;t=Label(p[0],10.5,opt.Theme==1?"#30394E":"#EDF4FF");t.TextAlignment=TextAlignment.Center;t.TextTrimming=TextTrimming.CharacterEllipsis;t.IsHitTestVisible=false;captions[p]=t;canvas.Children.Add(t);}
+   if(have)continue;t=Label(IsGap(p)?"":p[0],10.5,opt.Theme==1?"#30394E":"#EDF4FF");t.TextAlignment=TextAlignment.Center;t.TextTrimming=TextTrimming.CharacterEllipsis;t.IsHitTestVisible=false;captions[p]=t;canvas.Children.Add(t);}
  }
  // Between the pinned programs and those that are only open. -1 when there is nothing to divide.
  int Border1(){int k=PinOffset+pins.Count,n=items.Count(p=>!IsBin(p)&&!IsShelf(p));return (opt.Divider||opt.Recent)&&k>0&&k<n&&!groups.Contains(k)?k:-1;}
  int Group(int i){int g=0;while(g<groups.Count-2&&i>=groups[g+1])g++;return g;}
- double Base(int i){return start+step*(i+.5)+24*Group(i);}
- double PanelLeft(int g){return start+groups[g]*step+24*g;}
- double PanelRight(int g){return buttons.Count==0?PanelLeft(g)+span:start+groups[g+1]*step+24*g;}
+ double Base(int i){return start+step*(places[i]+places[i+1])/2+24*Group(i);}
+ double PanelLeft(int g){return start+places[groups[g]]*step+24*g;}
+ double PanelRight(int g){return buttons.Count==0?PanelLeft(g)+span:start+places[groups[g+1]]*step+24*g;}
 
  // The window always covers the whole screen edge. Its empty part lets clicks through,
  // so adding an application never moves or resizes a window.
@@ -252,15 +252,15 @@ partial class Luna:Window{
   var w=DockArea(screen);vertical=opt.Edge>=2;reverse=opt.Edge==1||opt.Edge==2;
   length=(vertical?w.Height:w.Width)/scale;
   double reserve=opt.Clock?(opt.Edge==0?Status.Reserve:opt.Edge==3?MySize+65:0):0;
-  int count=buttons.Count;
+  int count=buttons.Count;places=PlacesOf(items);double whole=places[count];
   groups.Clear();groups.Add(0);
   if(opt.Split&&count>2){
    if(IsFolder(items[0]))groups.Add(1);else if(items[0]==StartTile&&count>3&&IsFolder(items[1]))groups.Add(2);
    if(IsFolder(items[count-1])||IsBin(items[count-1]))groups.Add(count-1);
    if(groups.Count==1)groups.Add(count/2);}
   groups.Add(count);
-  step=Math.Min(MySize+opt.Gap,(length-reserve-125-24*(groups.Count-2))/Math.Max(1,count));icon=Math.Max(10,Math.Min(MySize,step-4));
-  span=Math.Max(44,step*count+24*(groups.Count-2));
+  step=Math.Min(MySize+opt.Gap,(length-reserve-125-24*(groups.Count-2))/Math.Max(1,whole));icon=Math.Max(10,Math.Min(MySize,step-4));
+  span=Math.Max(44,step*whole+24*(groups.Count-2));
   below=opt.Labels&&!vertical?14:0;ph=icon+24+below;Captions();depth=ph+opt.Inset+opt.Zoom+15;edge=reverse?opt.Inset:depth-opt.Inset-ph;
   double free=Math.Max(0,(length-span-120)/2);
   mid=length/2+Math.Min((opt.Align-1)*Math.Max(0,free-6),free-reserve);start=mid-span/2;
@@ -346,11 +346,11 @@ partial class Luna:Window{
   }
   double line=opt.Mark==1?5:Math.Round(Math.Min(icon*.48,28)),thick=DotThick;
   int cut=Border1();if(cut>=0&&divider==null){divider=Box(1,Paint(opt.Theme==1?"#40000000":"#50FFFFFF"));divider.IsHitTestVisible=false;canvas.Children.Add(divider);}
-  if(divider!=null){divider.Visibility=cut>=0?Visibility.Visible:Visibility.Hidden;if(cut>=0){double at=start+step*cut+24*Group(cut);SetPos(divider,at+ext*Math.Tanh((at-center)/step*1.5)-.75,edge+ph*.24,1.5,ph*.52);}}
+  if(divider!=null){divider.Visibility=cut>=0?Visibility.Visible:Visibility.Hidden;if(cut>=0){double at=start+step*places[cut]+24*Group(cut);SetPos(divider,at+ext*Math.Tanh((at-center)/step*1.5)-.75,edge+ph*.24,1.5,ph*.52);}}
   for(int i=0;i<buttons.Count;i++){
    double baseX=Base(i)+tileShift[i]*glide.x+room[i],d=(baseX-center)/step;
    double size=icon+zoom.x*opt.Zoom*Math.Exp(-d*d*1.6),cx=baseX+ext*Math.Tanh(d*1.5);
-   SetPos(buttons[i],cx-size/2,edge+(reverse?14:ph-14-below-size),size,size);
+   double wide=IsGap(items[i])?step*GapWide*size/icon:size;SetPos(buttons[i],cx-wide/2,edge+(reverse?14:ph-14-below-size),wide,size);
    SetPos(dots[i],cx-line/2,edge+Math.Round((reverse?5:ph-9)-(thick-3.5)/2),line,thick);
    if(below>0){var t=captions[items[i]];t.Width=step-2;Canvas.SetLeft(t,cx-step/2+1);Canvas.SetTop(t,edge+(reverse?14+icon:ph-13-below));double o=1-Math.Min(1,zoom.x*2);if(t.Opacity!=o)t.Opacity=o;}
   }
@@ -382,23 +382,24 @@ partial class Luna:Window{
   menu=true;popup=new ContextMenu{Resources=MenuLook(),PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};popup.Closed+=delegate{menu=false;Wake();};}
  void Menu(string[] p,string[] group=null){
   int k=p==null?-1:pins.IndexOf(p);NewMenu();
-  if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add(opt.Stacks?"Вернуть значки рабочего стола":"Собрать рабочий стол в стопки",()=>SwitchDesk(!opt.Stacks),"\uE8F1");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
+  if(p==null){Add("Все окна",()=>AllWindows(false),"\uE7C4");Add("Снимок экрана",()=>Snip.Start(Snip.Area),"\uE8C6");Add("Пипетка",()=>Snip.Start(Snip.Colour),"\uEF3C");Add("Показать рабочий стол",ToggleDesktop,"\uE7F4");Add(opt.Stacks?"Вернуть значки рабочего стола":"Собрать рабочий стол в стопки",()=>SwitchDesk(!opt.Stacks),"\uE8F1");AddGapItems(placed?PlaceAt(vertical?CursorPos.Position.Y/scale-Top:CursorPos.Position.X/scale-Left):pins.Count," здесь");Add("Диспетчер задач",()=>Run("taskmgr.exe"),"\uE9D9");popup.Items.Add(new Separator());}
   else if(p==StartTile){SystemMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsBin(p)){BinMenu();AddIconItems(p);popup.Items.Add(new Separator());}
   else if(IsShelf(p)){AddHeading(p[0]);if(Shelf.Now.Count>0)Add("Очистить полку",()=>Shelf.Remove(Shelf.Now.ToList()),"\uE894");popup.Items.Add(new Separator());}
+  else if(IsGap(p))GapMenu(p,k);
   else if(IsApps(p)){
    AddHeading(p[0]);if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
-   AddIconItems(p);Add("Убрать из дока",DropApps,"\uE77A");popup.Items.Add(new Separator());
+   AddGapItems(k+1," справа");AddIconItems(p);Add("Убрать из дока",DropApps,"\uE77A");popup.Items.Add(new Separator());
   }else if(IsGroup(p)){
    AddHeading(p[0]);Add("Распустить папку",()=>Dissolve(p),"\uE8B7");
-   if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
+   if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");AddGapItems(k+1," справа");
    popup.Items.Add(new Separator());
   }else{
    AddHeading(p[0]);AddJumpItems(p);
    bool known=k>=0||group!=null||Recents.Has(p)&&!windows.ContainsKey(NameFor(p));
    if(known)Add(windows.ContainsKey(NameFor(p))?"Открыть новое окно":"Открыть",()=>Launch(p),"\uE8A7");
    if(CanElevate(p))Add("Запуск от администратора",()=>{try{Expect(p,screen);Execute(p[1],null,screen,null,"runas");}catch(Exception ex){MessageBox.Show(ex.Message,"Luna Dock");}},"\uE7EF");
-   if(k<0&&group==null&&pins.Count<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
+   if(k<0&&group==null&&PinnedIcons<Profile.Limit&&File.Exists(p[1]))Add("Закрепить",()=>{pins.Add(p);Save();},"\uE718");
    if(Recents.Has(p)&&!windows.ContainsKey(NameFor(p)))Add("Убрать из недавних",()=>{Recents.Drop(p);Refresh();},"\uE77A");
    AddMoveItems(p);AddCloseItem(p,Add);
    if(known)popup.Items.Add(new Separator());
@@ -407,7 +408,7 @@ partial class Luna:Window{
     if(k>0)Add("Сдвинуть влево",()=>Move(p,-1),"\uE76B");
     if(k<pins.Count-1)Add("Сдвинуть вправо",()=>Move(p,1),"\uE76C");
     foreach(var g in pins.Where(IsGroup)){var to=g;Add("В папку «"+to[0]+"»",()=>IntoGroup(p,to),"\uE8B7");}
-    Add("Создать папку",()=>NewGroup(p),"\uE8F4");
+    Add("Создать папку",()=>NewGroup(p),"\uE8F4");AddGapItems(k+1," справа");
     AddIconItems(p);Add("Убрать из дока",()=>{pins.Remove(p);Save();},"\uE77A");}
    popup.Items.Add(new Separator());
   }

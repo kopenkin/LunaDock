@@ -21,7 +21,7 @@ partial class Luna{
   int k=pins.IndexOf(p);if(k<0)return;string id=Guid.NewGuid().ToString("N").Substring(0,8);
   Profile.Groups[id]=new List<string[]>{p};pins[k]=new[]{"Папка","group:"+id,"","-group-"+id};Save();}
  static void IntoGroup(string[] p,string[] group){
-  if(!pins.Contains(group)||IsGroup(p)||IsApps(p))return;pins.Remove(p);Inside(group).Add(p);Redraw(group);Save();}
+  if(!pins.Contains(group)||IsGroup(p)||IsApps(p)||IsGap(p))return;pins.Remove(p);Inside(group).Add(p);Redraw(group);Save();}
  static void OutOfGroup(string[] p,string[] group){
   int k=pins.IndexOf(group);var list=Inside(group);if(k<0||!list.Remove(p))return;
   pins.Insert(k+1,p);if(list.Count==0){pins.RemoveAt(k);Profile.Groups.Remove(group[1].Substring(6));}else Redraw(group);Save();}

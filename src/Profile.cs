@@ -21,6 +21,8 @@ public class Options{
  public bool SnipKey=true,SwitchKey=true,MicKey=true,AimKey=true,Shelf=true,Agents=false,Arrivals=true,Stacks=false,ClickNext=false,Recent=false,CapsSign=true,Hop=true,Weeks=false;
  // Combinations: Alt 1, Ctrl 2, Shift 4 in the upper byte, the key in the lower one.
  public int SnipCombo=0x353,SwitchCombo=0x1C0,MicCombo=0x358,AimCombo=0x350;
+ // Bin and folders: 0 drawn by Luna, 1 of Windows, 2 raised.
+ public int IconPack=0;
  // The aim: 0 cross, 1 cross with a dot, 2 dot, 3 circle.
  public int AimShape=0,AimSize=1;public string AimColor="#FF453A";
  // Order of the right block and what is hidden in it.

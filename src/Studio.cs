@@ -126,12 +126,12 @@ partial class Luna{
  At(scene,Shape("M0,115 Q113,71 223,111 T473,114 Q584,68 640,90 V151 H0 Z",Fade("#41368D","#211E53")),0,0);
  var entries=AllItems();int n=entries.Count;
  if(n==0){At(scene,Label("Добавьте приложения на вкладке «Ярлыки»",16,white,true),132,64);return;}
- double limit=opt.Clock?500:600;
- double step=Math.Min((opt.Size+opt.Gap)*.83,(limit-(opt.Split?48:0))/n),size=Math.Min(step-3,step*opt.Size/(opt.Size+opt.Gap)),h=size+20;
+ double limit=opt.Clock?500:600;var places=PlacesOf(entries);
+ double step=Math.Min((opt.Size+opt.Gap)*.83,(limit-(opt.Split?48:0))/places[n]),size=Math.Min(step-3,step*opt.Size/(opt.Size+opt.Gap)),h=size+20;
  var cuts=new System.Collections.Generic.List<int>{0};
  if(opt.Split&&n>2){if(IsFolder(entries[0]))cuts.Add(1);else if(entries[0]==StartTile&&n>3&&IsFolder(entries[1]))cuts.Add(2);if(IsFolder(entries[n-1]))cuts.Add(n-1);if(cuts.Count==1)cuts.Add(n/2);}
  cuts.Add(n);
- double span=n*step+(cuts.Count-2)*22,x0=20+opt.Align*(limit-span)/2,y=142-opt.Inset*.75-h;
+ double span=places[n]*step+(cuts.Count-2)*22,x0=20+opt.Align*(limit-span)/2,y=142-opt.Inset*.75-h;
  if(opt.Clock){
  var clock=Plate(h);clock.Width=92;
  var strip=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
@@ -140,9 +140,9 @@ partial class Luna{
  var now=Label(DateTime.Now.ToString("HH:mm"),12,color,true);now.Margin=new Thickness(7,0,0,0);strip.Children.Add(now);
  clock.Child=strip;At(scene,clock,536,y);}
  for(int g=0;g<cuts.Count-1;g++){
- var plate=Plate(h);plate.Width=step*(cuts[g+1]-cuts[g])+10;At(scene,plate,x0+cuts[g]*step+22*g-5,y);
+ var plate=Plate(h);plate.Width=step*(places[cuts[g+1]]-places[cuts[g]])+10;At(scene,plate,x0+places[cuts[g]]*step+22*g-5,y);
  for(int i=cuts[g];i<cuts[g+1];i++){
- double x=x0+step*(i+.5)+22*g;
+ double x=x0+step*(places[i]+places[i+1])/2+22*g;
  var icon=Tile(entries[i],size);At(scene,icon,x-size/2,y+8);
  if(opt.Dots&&running.ContainsKey(entries[i][3])){var dot=Box(2,Paint(DotColor));dot.Width=size*.48;dot.Height=opt.Mark==0?2:3;At(scene,dot,x-dot.Width/2,y+h-8);}
  }}
@@ -200,7 +200,7 @@ partial class Luna{
  else if(page==5)TrickPage();
  else{
  var add=Btn("Добавить…",delegate{var dlg=new Microsoft.Win32.OpenFileDialog{Multiselect=true,DereferenceLinks=false,Filter="Приложения и ярлыки|*.exe;*.lnk;*.url"};if(dlg.ShowDialog(this)==true)Pin(dlg.FileNames);},true,128);
- Row("Закреплено   "+pins.Count+" / "+Profile.Limit,add);
+ Row("Закреплено   "+PinnedIcons+" / "+Profile.Limit,add);GapRow();
  for(int j=0;j<pins.Count;j++){
  int k=j;var p=pins[j];var row=new DockPanel{Margin=new Thickness(6,4,3,4)};var icon=Tile(p,33);row.Children.Add(icon);
  var rem=Btn("Убрать",()=>{if(IsGroup(p))Dissolve(p);else{pins.Remove(p);Save();}},false,IsGroup(p)?104:80);if(IsGroup(p))rem.Content="Распустить";DockPanel.SetDock(rem,Dock.Right);row.Children.Add(rem);
@@ -236,7 +236,7 @@ partial class Luna{
   try{
    var o=new Options();CopyLook(look,o);o.Size=real.Size;opt=o;
    var plate=Plate(40);plate.Width=100;At(c,plate,8,12);
-   var three=new[]{StartTile}.Concat(pins.Where(p=>!IsGroup(p)).Take(2)).ToList();
+   var three=new[]{StartTile}.Concat(pins.Where(p=>!IsGroup(p)&&!IsGap(p)).Take(2)).ToList();
    for(int i=0;i<three.Count;i++){At(c,Tile(three[i],23),16+i*30,18);var d=Box(2,null);Shape(d,i==1&&o.ActiveAccent?FrontColor:DotColor);d.Width=o.Mark==1?4:11;d.Height=o.Mark==1?4:o.Mark==2?2.4:1.5;if(i>0)At(c,d,16+i*30+11.5-d.Width/2,45);}
   }finally{opt=real;}
   c.Clip=new RectangleGeometry(new Rect(0,0,116,62),11,11);return c;}
@@ -265,6 +265,7 @@ partial class Luna{
   Range("Тень",opt.Shade,0,80," %",n=>opt.Shade=n);
   Range("Отступ от края",opt.Inset,3,36," пкс",n=>opt.Inset=n);
   Choices("Снег",new[]{"Выкл","На праздники","Всегда"},opt.Snow,n=>opt.Snow=n);
+  Head("Пак значков");PackCards();
   Head("Значки");
   Choices("Вид",new[]{"На плитке","Без плитки","Как iPhone"},opt.Tiles,n=>opt.Tiles=n);
   Choices("Значки iPhone",new[]{"Как тема","Светлые","Тёмные"},opt.Icons,n=>opt.Icons=n);

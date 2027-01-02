@@ -177,7 +177,7 @@ partial class Luna{
 
  // Before the folder at the end, as in macOS: applications, downloads, bin.
  static void AddApps(){
-  if(pins.Any(IsApps)||pins.Count>=Profile.Limit)return;
+  if(pins.Any(IsApps)||PinnedIcons>=Profile.Limit)return;
   int at=pins.Count;if(at>1&&IsFolder(pins[at-1]))at--;pins.Insert(at,AppsTile());}
  // Offered once. Whoever removes the folder does not get it again.
  static void OfferApps(){
@@ -269,7 +269,7 @@ partial class Luna{
   NewMenu();AddHeading(a.Name);Add("Открыть",()=>OpenApp(a),"\uE8A7");
   bool file=a.File.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&File.Exists(a.File);
   if(file)Add("Запуск от администратора",()=>OpenApp(a,"runas"),"\uE7EF");
-  if(!Apps.Pinned(a)&&pins.Count<Profile.Limit)Add("Закрепить в доке",()=>{CloseFolder();PinApp(a);},"\uE718");
+  if(!Apps.Pinned(a)&&PinnedIcons<Profile.Limit)Add("Закрепить в доке",()=>{CloseFolder();PinApp(a);},"\uE718");
   // The panel stays open: there may be more to put in order.
   if(a.Tool)Add("Вернуть к приложениям",()=>Apps.Move(a,false),"\uE8B7");else Add("Убрать в «"+ToolsName+"»",()=>Apps.Move(a,true),"\uE8DE");
   if(file)Add("Показать файл",()=>{CloseFolder();Run("explorer.exe","/select,\""+a.File+"\"");},"\uE838");

@@ -51,9 +51,10 @@ partial class Luna{
      int empty=0;for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;ground(i);if(light(i)==0)empty++;}
      black=empty>all*.3&&empty<all;}
     if(dark&&spread<60&&tint>=50){
-     // Is it one white sign on one colour?
-     for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;ground(i);double k=white(i),off=0;for(int c=0;c<3;c++)off+=Math.Abs(data[i+c]-(under[c]+(255-under[c])*k));if(off<80)alike++;}
-     sign=alike>all*.93;}
+     // Is it one white sign on one colour? Without any white it is no sign, and nothing would be left of it.
+     int lit=0;
+     for(int y=t;y<=b;y++)for(int x=l;x<=r;x++){int i=(y*w+x)*4;if(data[i+3]<200)continue;all++;ground(i);double k=white(i),off=0;for(int c=0;c<3;c++)off+=Math.Abs(data[i+c]-(under[c]+(255-under[c])*k));if(off<80)alike++;if(k>.5)lit++;}
+     sign=alike>all*.93&&lit>all*.01;}
     if(sign){
      changed=true;double top=Math.Max(up[0],Math.Max(up[1],up[2])),bottom=Math.Max(low[0],Math.Max(low[1],low[2])),lift=Math.Max(1,Math.Min(2.2,235/Math.Max(1,(top+bottom)/2)));
      // Deep blue and violet hardly show on black.

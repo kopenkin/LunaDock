@@ -69,8 +69,9 @@ partial class Luna {
  }
  static bool IsFolder(string[] p){return p[1].EndsWith(@"\explorer.exe",StringComparison.OrdinalIgnoreCase)||Directory.Exists(p[1]);}
  static FrameworkElement Tile(string[] p,double size,bool interactive=false,bool highlight=false){
+ if(IsGap(p))return GapTile(p,size);
  string app=p[3].ToLowerInvariant();bool folder=IsFolder(p)||IsApps(p);
- var own=OwnIcons.Of(p);bool plain=opt.Tiles==1&&!IsGroup(p),phone=opt.Tiles==2&&!IsGroup(p);
+ var pack=Packs.Of(p);var own=pack??OwnIcons.Of(p);bool plain=opt.Tiles==1&&!IsGroup(p),phone=opt.Tiles==2&&!IsGroup(p);
  // The drawn pictures of the phone look stand on white or black and have the colours of the light theme.
  bool day=opt.Theme==1,light=day||phone,lilac=opt.Theme==2,night=phone&&Faces.Dark;
  double pad=11;
@@ -80,9 +81,10 @@ partial class Luna {
  case "code":case "peace":pad=13;break;
  }
  var art=new Canvas{Width=100,Height=100};
- if(plain)pad=own!=null?2:Math.Max(1,pad-8);
- if(!plain){var tile=Box(23,!phone?TileFade():night?Faces.Night:p==StartTile?Fade("#38BDFF","#0A6CF0"):IsBin(p)?Fade("#9AA2B6","#5D6579"):Faces.Day);tile.Width=tile.Height=100;At(art,tile,0,0);}
- if(phone&&(own!=null||p!=StartTile&&!IsBin(p)&&!IsShelf(p)&&!folder&&Art(p)!=null)){
+ if(plain)pad=own!=null?2:Math.Max(1,pad-8);else if(phone&&pack!=null)pad=15;
+ if(!plain){var tile=Box(23,!phone?TileFade():night?Faces.Night:p==StartTile?Fade("#38BDFF","#0A6CF0"):IsBin(p)&&pack==null?Fade("#9AA2B6","#5D6579"):Faces.Day);tile.Width=tile.Height=100;At(art,tile,0,0);}
+ // The pictures of a set have their final colours and are not adapted to the tile.
+ if(phone&&pack==null&&(own!=null||p!=StartTile&&!IsBin(p)&&!IsShelf(p)&&!folder&&Art(p)!=null)){
  var img=new Image{Source=Faces.Of(own??Art(p)),Width=100,Height=100};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,0,0);
  }else if(own!=null){
  var img=new Image{Source=own,Width=100-2*pad,Height=100-2*pad,Stretch=Stretch.Uniform};RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);At(art,img,pad,pad);
